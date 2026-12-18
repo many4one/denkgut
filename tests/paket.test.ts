@@ -68,7 +68,7 @@ test('fehlende Fundstelle stoppt die Fassung', () => {
   assert.ok(codes(p).includes(`fundstelle-fehlt@${F1}`));
 });
 
-test('ungeklärte Rechte stoppen genau die betroffene Ausgabe', () => {
+test('ungeklärte Rechte: Befund nennt genau die betroffene Ausgabe (der Aufbau stoppt insgesamt)', () => {
   const p = original();
   f1(p).elemente[0].rechte.pdf = 'ungeklaert';
   const c = codes(p);
@@ -106,4 +106,31 @@ test('neue Fassung ohne Änderungserklärung wird abgelehnt', () => {
   const p = original();
   delete p.werke[0].fassungen[1].aenderung;
   assert.ok(codes(p).includes('aenderung@werk-standmitteilung-f2'));
+});
+
+test('Abschnittsangabe wird strukturiert geprüft, nicht als Teilstring der Seite', () => {
+  const p = original();
+  // Seite 5 erwähnt „Abschnitt 2.3“ im Fließtext; die Fundstelle liegt aber in 2.4.
+  const st = p.quellen.flatMap((q) => q.fundstellen).find((x) => x.seite === 5)!;
+  st.abschnitt = '2.3';
+  assert.ok(codes(p).some((c) => c.startsWith('zitat-abschnitt')), codes(p).join(', '));
+});
+
+test('Dossierbindung erfasst Fundstellen: geänderter Kontext bricht die Bindung', () => {
+  const p = original();
+  const st = p.quellen.flatMap((q) => q.fundstellen)[0];
+  st.kontext = st.kontext + ' (nachträglich ergänzt)';
+  assert.ok(codes(p).includes(`fassung-geaendert@${DOSSIER}`), codes(p).join(', '));
+});
+
+test('Datumsfelder, Sammlungsangaben und Änderungsbezug werden geprüft', () => {
+  const p = original();
+  f1(p).datum = '2026-02-30';
+  p.werke[0].fassungen[1].aenderung!.gegenueber = 'gibt-es-nicht';
+  const sf = p.sammlungen[0].fassungen[0];
+  (sf as { lizenz: string }).lizenz = 'alle-rechte-vorbehalten';
+  sf.urheber = [];
+  sf.finanzierung = '';
+  const c = codes(p);
+  for (const erwartet of [`datum@${F1}`, 'aenderung@werk-standmitteilung-f2', `lizenz@${DOSSIER}`, `pflichtfeld@${DOSSIER}`]) assert.ok(c.includes(erwartet), `${erwartet} fehlt: ${c.join(', ')}`);
 });

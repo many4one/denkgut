@@ -1,8 +1,24 @@
 # Geschützte Vorschau mit ausschließlich erfundenen Inhalten.
-# Nur aus main (nach Übernahme durch die Herausgeberin) oder manuell.
-# Die Umgebung „vorschau“ muss in GitHub eine erforderliche Freigabe haben;
-# erst danach sind die Cloudflare-Zugänge erreichbar. Pull Requests erhalten
-# keinen Zugriff. A0 verarbeitet nur Pakete mit „fiktiv: true“.
+#
+# Ablauf in zwei Jobs:
+#   1. „bauen“ liest den echten Sperrstand (Cloudflare-WAF, nur lesendes Token),
+#      baut, prüft und legt den Dateisatz als Artefakt ab. Digest und Fassungen
+#      stehen in der Zusammenfassung des Laufs. Fehlt der Sperrstand, wird nichts gebaut
+#      (kein „sim einrichten“, kein leerer Sperrstand in CI).
+#   2. „hochladen“ läuft erst nach der Freigabe in der Umgebung „vorschau“
+#      (erforderliche Prüferin). Er lädt genau das Artefakt mit dem angezeigten
+#      Digest hoch und prüft den Sperrstand unmittelbar davor erneut.
+#
+# Voraussetzungen (siehe docs/cloudflare-test.md):
+#   - Nur aus main: Bedingung unten und in beiden Umgebungen
+#     „Deployment branches: main“.
+#   - Umgebung „vorschau-lesen“: CF_ZONE_ID, CF_API_TOKEN_SPERRE_LESEN (Zone WAF Read).
+#   - Umgebung „vorschau“ (erforderliche Freigabe): CLOUDFLARE_ACCOUNT_ID,
+#     CLOUDFLARE_API_TOKEN_VORSCHAU, CF_ACCESS_CLIENT_ID/SECRET, CF_ZONE_ID,
+#     CF_API_TOKEN_SPERRE_LESEN.
+#   - Variable DENKGUT_TEST_HOST: dieselbe Testadresse, für die das Notfallblatt
+#     die Sperrregeln erzeugt.
+# Pull Requests erhalten keinen Zugriff. A0 verarbeitet nur Pakete mit „fiktiv: true“.
 name: Geschützte Vorschau (synthetisch)
 on:
   push:
@@ -14,11 +30,19 @@ concurrency:
   group: vorschau
   cancel-in-progress: false
 jobs:
-  vorschau:
-    if: github.repository_owner == 'many4one' && vars.DENKGUT_VORSCHAU_HOST != ''
+  bauen:
+    if: github.repository_owner == 'many4one' && github.ref == 'refs/heads/main' && vars.DENKGUT_TEST_HOST != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: vorschau
+    environment: vorschau-lesen
+    outputs:
+      digest: ${{ steps.stand.outputs.digest }}
+    env:
+      DENKGUT_CHROMIUM: /usr/bin/google-chrome
+      DENKGUT_SPERRSTAND: cloudflare
+      DENKGUT_BASIS_URL: https://${{ vars.DENKGUT_TEST_HOST }}
+      CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+      CF_API_TOKEN_SPERRE_LESEN: ${{ secrets.CF_API_TOKEN_SPERRE_LESEN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -28,20 +52,57 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - name: Bauen (liest den Sperrstand bei Cloudflare; ohne ihn kein Aufbau)
+        run: npm run bauen
+      - id: stand
+        name: Digest und Fassungen für die Freigabe anzeigen
+        run: |
+          digest=$(node -e "console.log(JSON.parse(require('fs').readFileSync('ausgabe/kontrolle/aufbau.json','utf8')).digest)")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Vorschau zur Freigabe"
+            echo "- Testadresse: ${{ vars.DENKGUT_TEST_HOST }}"
+            echo "- Digest: \`$digest\`"
+            node -e "const a=JSON.parse(require('fs').readFileSync('ausgabe/kontrolle/aufbau.json','utf8'));console.log('- Fassungen: '+a.veroeffentlicht.join(', '));console.log('- Nicht veröffentlicht: '+(a.nicht_veroeffentlicht.map(n=>n.fassung+' ('+n.grund+')').join(', ')||'–'));console.log('- Aktive Sperren: '+(a.aktive_sperren.join(', ')||'–'))"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ausgabe
+          path: ausgabe/
+          retention-days: 3
+          include-hidden-files: false
+
+  hochladen:
+    needs: bauen
+    if: github.repository_owner == 'many4one' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: vorschau
+    env:
+      DENKGUT_SPERRSTAND: cloudflare
+      DENKGUT_TEST_HOST: ${{ vars.DENKGUT_TEST_HOST }}
+      CF_WORKER_NAME: denkgut-a0-test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ausgabe
+          path: ausgabe/
+      - name: Genau den angezeigten Stand freigeben und hochladen
         env:
-          DENKGUT_CHROMIUM: /usr/bin/google-chrome
-      - name: Synthetische Vorschau bauen und hochladen
-        env:
-          DENKGUT_CHROMIUM: /usr/bin/google-chrome
-          DENKGUT_BASIS_URL: https://${{ vars.DENKGUT_VORSCHAU_HOST }}
-          CF_WORKER_NAME: denkgut-a0-vorschau
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_VORSCHAU }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+          CF_API_TOKEN_SPERRE_LESEN: ${{ secrets.CF_API_TOKEN_SPERRE_LESEN }}
         run: |
-          npm run sim -- einrichten
-          npm run bauen
-          npm run bestaetigen -- --ziel cloudflare --ja
+          npm run bestaetigen -- --ziel cloudflare --ja --digest "${{ needs.bauen.outputs.digest }}"
           npm run hochladen -- --ziel cloudflare

@@ -1,16 +1,18 @@
 // Lokaler Aufbau: Paket prüfen → Sperrstand abrufen → Astro → PDF → Suchindex je
 // Fassung → Ausgabeprüfung → eigenständiger Ausgabeordner mit Dateiliste,
 // Verzeichnis und Notfallblatt. Bricht bei jeder Abweichung ab.
-import { rmSync, mkdirSync, renameSync, writeFileSync, existsSync, cpSync } from 'node:fs';
-import { join, resolve, relative } from 'node:path';
+import { rmSync, mkdirSync, renameSync, writeFileSync, existsSync, cpSync, readFileSync } from 'node:fs';
+import { join, resolve, relative, dirname } from 'node:path';
 import { ladePaket, paketPfad } from '../src/lib/laden.ts';
 import { pruefePaket, berichtText } from '../src/lib/pruefung.ts';
 import { ladeSperrstandCloudflare, ladeSperrstandSync, quelleAusUmgebung } from '../src/lib/sperrstand.ts';
-import { erstellePlan, fassungsPraefix, fassungsPdf, sammlungsPraefix, sammlungsPdf, cloudflareAusdruck, cloudflareGesamtAusdruck } from '../src/lib/adressen.ts';
+import { erstellePlan, fassungsPraefix, fassungsPdf, sammlungsPraefix, sammlungsPdf, cloudflareAusdruck, cloudflareGesamtAusdruck, adressbuchErgaenzen, pruefeAdressbuch, leeresAdressbuch, type Adressbuch } from '../src/lib/adressen.ts';
 import { aktiveSperren, type Sperrstand } from '../src/lib/vertrag.ts';
 import { fuehreAus, schreibeJson, dateiliste, starteChromium, jetzt, STANDDATEI } from './lib/werkzeuge.ts';
 import { starteRand } from './lib/rand.ts';
-import { pruefeAusgabe } from './lib/ausgabepruefung.ts';
+import { pruefeAusgabe, pruefeDruckvorlage } from './lib/ausgabepruefung.ts';
+import { userInfo, hostname } from 'node:os';
+import { kapitel } from '../src/lib/sammlung.ts';
 import { notfallblatt } from './lib/notfallblatt.ts';
 
 const ARBEIT = resolve('.denkgut');
@@ -33,7 +35,19 @@ async function main() {
   mkdirSync(ARBEIT, { recursive: true });
   const schnappschuss = join(ARBEIT, 'sperrstand-beim-aufbau.json');
   schreibeJson(schnappschuss, sperrstand);
-  const plan = erstellePlan(paket, sperrstand);
+  // Adressbuch: jede je vergebene Adresse bleibt sperrbar (auch nach Slug-Wechsel und Rückrollen).
+  const buchPfad = resolve(process.env.DENKGUT_ADRESSBUCH ?? join(dirname(pfad), 'adressbuch.json'));
+  const fest = process.env.CI === 'true' || process.env.DENKGUT_ADRESSBUCH_FEST === '1';
+  let buchAlt: Adressbuch;
+  if (existsSync(buchPfad)) buchAlt = pruefeAdressbuch(JSON.parse(readFileSync(buchPfad, 'utf8')));
+  else if (fest) { console.error(`Adressbuch ${relative(process.cwd(), buchPfad)} fehlt. In CI wird es nicht neu angelegt.`); process.exit(1); }
+  else buchAlt = leeresAdressbuch();
+  const { buch, neu } = adressbuchErgaenzen(buchAlt, paket);
+  if (neu.length) {
+    for (const n of neu) console.log(`   neue Adresse: ${n}`);
+    if (fest) { console.error('Neue Adressen sind nicht im eingecheckten Adressbuch. Erst lokal bauen und adressbuch.json einchecken.'); process.exit(1); }
+  }
+  const plan = erstellePlan(paket, sperrstand, buch);
   for (const n of plan.nichtVeroeffentlicht) console.log(`   nicht veröffentlicht: ${n.fassung} (${n.grund})`);
   if (plan.gesamtsperre) console.log('   Hinweis: Gesamtsperre aktiv. Der Aufbau ist möglich, die Auslieferung bleibt gesperrt.');
 
@@ -43,15 +57,17 @@ async function main() {
   fuehreAus(process.execPath, [resolve('node_modules/astro/bin/astro.mjs'), 'build', '--silent'], env);
 
   console.log('4/7 PDF aus den Druckvorlagen erzeugen');
+  const vorlagenFehler: string[] = [];
   const rand = await starteRand({ wurzel: () => dist });
   const browser = await starteChromium();
   try {
     const seite = await browser.newPage();
     const auftraege = [
-      ...plan.artikel.filter((a) => a.fassung.ausgaben.includes('pdf')).map((a) => ({ vorlage: '/druckvorlage' + fassungsPraefix(a.werk, a.fassung), ziel: fassungsPdf(a.werk, a.fassung), titel: `${a.fassung.titel} · Fassung ${a.fassung.nummer}` })),
-      ...plan.sammlungen.filter((s) => s.fassung.ausgaben.includes('pdf')).map((s) => ({ vorlage: '/druckvorlage' + sammlungsPraefix(s.sammlung, s.fassung), ziel: sammlungsPdf(s.sammlung, s.fassung), titel: `${s.fassung.titel} · Fassung ${s.fassung.nummer}` })),
+      ...plan.artikel.filter((a) => a.fassung.ausgaben.includes('pdf')).map((a) => ({ vorlage: '/druckvorlage' + fassungsPraefix(a.werk, a.fassung), ziel: fassungsPdf(a.werk, a.fassung), titel: `${a.fassung.titel} · Fassung ${a.fassung.nummer}`, teile: [{ fassung: a.fassung }] })),
+      ...plan.sammlungen.filter((s) => s.fassung.ausgaben.includes('pdf')).map((s) => ({ vorlage: '/druckvorlage' + sammlungsPraefix(s.sammlung, s.fassung), ziel: sammlungsPdf(s.sammlung, s.fassung), titel: `${s.fassung.titel} · Fassung ${s.fassung.nummer}`, teile: kapitel(paket, s.fassung) })),
     ];
     for (const a of auftraege) {
+      vorlagenFehler.push(...pruefeDruckvorlage(dist, a.vorlage, a.teile));
       const r = await seite.goto(rand.url + a.vorlage, { waitUntil: 'networkidle' });
       if (!r || r.status() !== 200) throw new Error(`Druckvorlage ${a.vorlage} nicht erreichbar.`);
       await seite.evaluate(() => document.fonts.ready);
@@ -105,7 +121,11 @@ async function main() {
   writeFileSync(join(dist, '_redirects'), weiter.join('\n') + '\n');
 
   console.log('6/7 Ausgabeprüfung am erzeugten HTML, PDF, Feed, Übernahme und Suchindex');
-  const fehler = await pruefeAusgabe(dist, paket, plan, BASIS);
+  const geheim = [
+    ...sperrstand.sperren.flatMap((x) => [x.grund, x.id, x.aufgehoben?.freigabe ?? '']),
+    pfad, resolve(pfad, '..'), process.cwd(), ARBEIT, AUSGABE, hostname(), `/${userInfo().username}/`,
+  ];
+  const fehler = [...vorlagenFehler, ...(await pruefeAusgabe(dist, paket, plan, BASIS, geheim))];
   if (fehler.length) {
     console.error('Ausgabeprüfung: FEHLGESCHLAGEN – keine Ausgabe freigegeben.');
     for (const x of fehler) console.error('  - ' + x);
@@ -146,6 +166,10 @@ async function main() {
     nicht_veroeffentlicht: plan.nichtVeroeffentlicht,
   });
   cpSync(schnappschuss, join(kontrolle, 'sperrstand-beim-aufbau.json'));
+  if (neu.length || !existsSync(buchPfad)) {
+    schreibeJson(buchPfad, { ...buch, hinweis: 'Alle je vergebenen Adressbereiche je Fassung. Einträge nie entfernen; mit dem Paket einchecken.' });
+    console.log(`   Adressbuch ergänzt: ${relative(process.cwd(), buchPfad)} (bitte einchecken)`);
+  }
   if (existsSync(join(kontrolle, 'freigabe.json'))) rmSync(join(kontrolle, 'freigabe.json'));
   console.log(`Fertig: ${relative(process.cwd(), AUSGABE)}/site (${liste.dateien.length} Dateien, Digest ${liste.digest.slice(0, 16)}…)`);
   console.log('Weiter: npm run vorschau  →  npm run bestaetigen  →  npm run hochladen');

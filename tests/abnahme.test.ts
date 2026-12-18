@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, renameSync, cpSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { arbeitskopie, skript, KONTROLLE_ALPHA, KONTROLLE_BETA, F1, F2, DOSSIER } from './hilfen.ts';
+import { arbeitskopie, skript, PROJEKT, KONTROLLE_ALPHA, KONTROLLE_BETA, F1, F2, DOSSIER } from './hilfen.ts';
 import { starteRand } from '../scripts/lib/rand.ts';
 import { ladeSperrstandDatei } from '../src/lib/sperrstand.ts';
 import { pruefeSperrwirkung } from '../scripts/lib/sperrwirkung.ts';
@@ -202,6 +202,36 @@ test('Abnahme A–F (lokale Simulation)', { timeout: 900_000 }, async (t) => {
       const s2 = ladeSperrstandDatei(join(w, '.sim/extern/sperrstand.json'));
       assert.equal(s2.sperren.length, 2, 'aufgehobene Sperren bleiben mit Vermerk erhalten');
       assert.ok(s2.sperren.every((s) => s.aufgehoben?.freigabe));
+    });
+
+    await t.test('D2 · Rückrollen auf einen Stand mit früheren Adressen (Slug geändert)', async () => {
+      const vAlt = JSON.parse(readFileSync(join(w, '.sim/ziel/aktiv.json'), 'utf8')).version as string;
+      const listeAlt = JSON.parse(readFileSync(join(w, 'ausgabe/kontrolle/dateiliste.json'), 'utf8')) as Dateiliste;
+      // Dossier-Slug ändern, neu bauen und hochladen
+      const pp = join(w, 'daten/beispiel/paket.json');
+      const paket = JSON.parse(readFileSync(pp, 'utf8'));
+      paket.sammlungen[0].slug = 'vorsorge-neu';
+      (await import('node:fs')).writeFileSync(pp, JSON.stringify(paket, null, 2) + '\n');
+      assert.match(ok('bauen'), /neue Adresse: werk-standmitteilung-f1 → \/dossiers\/vorsorge-neu\/f1\//);
+      // In CI werden neue Adressen nicht still ergänzt
+      cpSync(join(PROJEKT, 'daten/beispiel/adressbuch.json'), join(w, '.sim/adressbuch-eingecheckt.json'));
+      const ci = skript(w, 'bauen', [], { CI: 'true', DENKGUT_ADRESSBUCH: join(w, '.sim/adressbuch-eingecheckt.json') });
+      assert.equal(ci.status, 1, ci.ausgabe);
+      assert.match(ci.ausgabe, /nicht im eingecheckten Adressbuch/);
+      assert.equal(skript(w, 'sim', ['einrichten'], { CI: 'true' }).status, 1, 'kein leerer Sperrstand in CI');
+      ok('bestaetigen', ['--ziel', 'lokal', '--ja']);
+      ok('hochladen', ['--ziel', 'lokal']);
+      ok('sim', ['zweitgeraet']);
+      assert.equal((await hole('/dossiers/vorsorge-neu/f1/')).status, 200);
+      // Sperre allein aus dem neuen Verzeichnis, dann Rückrollen auf den alten Stand
+      ok('sperren', ['--fassung', F1, '--grund', 'Abnahmetest D2', '--verzeichnis', '.sim/zweitgeraet/verzeichnis.json']);
+      ok('sim', ['zurueckrollen', '--version', vAlt]);
+      const alt = await hole(DP);
+      assert.equal(alt.status, 403, 'alte Dossieradresse aus dem Adressbuch ist gesperrt');
+      const r = await wirkung(F1, true, listeAlt.dateien.map((d) => d.pfad));
+      assert.equal(r.offen, 0, r.zeilen.filter((z) => z.bewertung !== 'gesperrt').map((z) => `${z.status} ${z.url}`).join('\n'));
+      assert.equal(r.mitInhalt, 0);
+      assert.ok(r.zeilen.some((z) => z.url.startsWith(DP)), 'alte Adressen wurden mitgeprüft');
     });
   } finally {
     rand.server.close();

@@ -3,7 +3,7 @@
 interface V {
   host: string;
   erstellt: string;
-  fassungen: { fassung: string; titel: string; veroeffentlicht: boolean; direkt: string[]; abgeleitet: { fassung: string; praefix: string }[]; geteilt: { pfad: string; art: string; beschreibung: string }[]; cloudflare_gezielt: string; cloudflare_streng: string }[];
+  fassungen: { fassung: string; titel: string; veroeffentlicht: boolean; direkt: string[]; abgeleitet: { fassung: string; praefix: string }[]; frueher?: string[]; geteilt: { pfad: string; art: string; beschreibung: string }[]; cloudflare_gezielt: string; cloudflare_streng: string }[];
   gesamtsperre: { cloudflare: string };
 }
 
@@ -15,6 +15,7 @@ export function notfallblatt(v: V): string {
   z.push('## Gesamten Testauftritt sperren', '');
   z.push('Cloudflare-Dashboard → Zone → Security → WAF → Custom rules → Regel „denkgut-sperre|gesamt…“ anlegen oder aktivieren → Aktion **Block** → Ausdruck:', '');
   z.push('```', v.gesamtsperre.cloudflare, '```', '');
+  z.push('Die Standdatei `/denkgut-stand.txt` (nur ein Digest) bleibt ausgenommen, damit sich ein Upload auch unter Gesamtsperre klären lässt.', '');
   z.push('Beschreibung der Regel: `denkgut-sperre|<id>|gesamt||<Datum>` (damit der nächste Aufbau die Sperre liest).', '');
   z.push('## Eine Fassung gezielt sperren', '');
   z.push('Gezielt sperrt den Adressbereich der Fassung, alle Sammlungen mit dieser Fassung und den Feed (Textauszug). „Streng“ sperrt zusätzlich Seiten, die nur Titel und Link zeigen, darunter die Startseite.', '');
@@ -22,6 +23,7 @@ export function notfallblatt(v: V): string {
     z.push(`### ${f.titel}`, '', `Kennung: \`${f.fassung}\` · im letzten Aufbau veröffentlicht: ${f.veroeffentlicht ? 'ja' : 'nein'}`, '');
     z.push(`- Direkt: ${f.direkt.join(', ')}`);
     if (f.abgeleitet.length) z.push(`- Abgeleitet: ${f.abgeleitet.map((a) => `${a.praefix} (${a.fassung})`).join(', ')}`);
+    if (f.frueher?.length) z.push(`- Frühere Adressen (Adressbuch, z. B. alter Slug; nach Rückrollen wieder auslieferbar): ${f.frueher.join(', ')}`);
     z.push(`- Geteilt: ${f.geteilt.map((g) => `${g.pfad} (${g.art})`).join(', ')}`, '');
     z.push('Gezielt:', '```', f.cloudflare_gezielt, '```', 'Streng:', '```', f.cloudflare_streng, '```', '');
   }

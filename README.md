@@ -101,6 +101,17 @@ Paket ──prüfen──► Aufbau ──► ausgabe/site  ──Vorschau──
   früherer Versuch ungeklärt ist.
 - **Unterbrochene Übertragung**: gilt nicht als Erfolg. `npm run zustand` stellt fest,
   ob der Zielstand dem Versuch, dem letzten bestätigten Stand oder keinem entspricht.
+  Ein offener Versuch wird immer gegen sein eigenes Ziel und seinen Host geklärt.
+  Bei Cloudflare fragt `hochladen` den Zielstand zusätzlich vor dem Upload ab, weil
+  das Protokoll in CI flüchtig ist. Der allererste Upload braucht `--erstbereitstellung`.
+- **Freigabe** bindet Ziel, Host und Digest. In CI muss der Digest dem angezeigten Wert entsprechen
+  (`bestaetigen --digest`).
+- **Adressbuch** (`daten/beispiel/adressbuch.json`): Hier steht jede Adresse, die ein Aufbau je
+  vergeben hat, je Fassung. Ein Rückrollen kann alte Adressen wieder ausliefern, zum Beispiel
+  nach einer Slug-Änderung oder bei einem entfernten Dossier. Das Verzeichnis führt sie deshalb unter
+  „frühere Adressen“ und sperrt sie mit. Einträge werden nie entfernt. Neue Einträge legt
+  nur ein lokaler Aufbau an; sie werden mit dem Paket eingecheckt. In CI bricht der Aufbau
+  bei neuen Adressen ab.
 
 ## Sperre, Notfall und Wiederherstellung
 
@@ -137,10 +148,17 @@ lässt frühere gezielte Sperren bestehen.
 
 - `.github/workflows/tests.yml`: Typprüfung und alle Tests bei jedem Push und Pull
   Request, nur Lesezugriff, keine Geheimnisse.
-- `.github/workflows/vorschau.yml`: nur aus `main` oder manuell, in der Umgebung
-  `vorschau` (in GitHub mit erforderlicher Freigabe anlegen), erst dann sind die
-  Cloudflare-Zugänge erreichbar. Baut ausschließlich das fiktive Beispielpaket;
-  A0 lehnt Pakete ohne `"fiktiv": true` ab. Kein Git-Ereignis veröffentlicht echte Inhalte.
+- `.github/workflows/vorschau.yml`: nur aus `main` (Bedingung im Workflow und
+  „Deployment branches: main“ in beiden Umgebungen). Der Ablauf hat zwei Jobs:
+  - **bauen** (Umgebung `vorschau-lesen`): liest den echten Sperrstand mit einem nur
+    lesenden WAF-Token (`DENKGUT_SPERRSTAND=cloudflare`). Ohne Sperrstand baut er nicht;
+    `sim einrichten` verweigert in CI. Digest, Fassungen und aktive Sperren erscheinen in der
+    Zusammenfassung des Laufs.
+  - **hochladen** (Umgebung `vorschau` mit erforderlicher Freigabe): lädt genau dieses
+    Artefakt hoch, prüft Digest und Sperrstand erneut.
+
+  Gebaut wird ausschließlich das fiktive Beispielpaket; A0 lehnt Pakete ohne `"fiktiv": true`
+  ab. Kein Git-Ereignis veröffentlicht echte Inhalte.
 - Aktionen sind auf Commit-Prüfsummen festgelegt; Checkout ohne gespeicherte Zugangsdaten.
 
 Vor der Öffnung des Repositorys: Verlauf, Protokolle und erzeugte Dateien prüfen

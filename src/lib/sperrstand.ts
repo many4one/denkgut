@@ -70,6 +70,12 @@ export async function ladeSperrstandCloudflare(): Promise<Sperrstand> {
   if (!zone || !token) throw new Error('CF_ZONE_ID und ein lesendes API-Token fehlen. Ohne Sperrstand wird nichts gebaut.');
   const url = `https://api.cloudflare.com/client/v4/zones/${zone}/rulesets/phases/http_request_firewall_custom/entrypoint`;
   const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  // Noch kein Einstiegsregelsatz → keine Regeln. Nur bei genau dieser Fehlermeldung (extern offen).
+  if (r.status === 404) {
+    const t = await r.text();
+    if (/entrypoint/i.test(t)) return pruefeSperrstand({ format: SPERRFORMAT, sperren: [] });
+    throw new Error(`Cloudflare antwortet mit 404 (${t.slice(0, 120)}). Ohne Sperrstand wird nichts gebaut.`);
+  }
   if (!r.ok) throw new Error(`Cloudflare antwortet mit ${r.status}. Ohne Sperrstand wird nichts gebaut.`);
   const body = (await r.json()) as { result?: { rules?: { description?: string; expression: string; enabled?: boolean; action: string }[] } };
   const sperren: Sperre[] = [];

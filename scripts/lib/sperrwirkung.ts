@@ -3,7 +3,7 @@
 // Eine Antwort ohne Inhalt (Anmeldung) zählt nicht als Sperrnachweis.
 export interface Pruefzeile { url: string; status: number; quelle: string; kontrolltext: boolean; bewertung: 'gesperrt' | 'OFFEN' | 'erreichbar' | 'login' | 'info' }
 
-interface Verzeichnis { fassungen: { fassung: string; direkt: string[]; abgeleitet: { praefix: string }[]; geteilt: { pfad: string; art: string }[]; sperrpfade_gezielt: ({ praefix: string } | { genau: string })[] }[] }
+interface Verzeichnis { fassungen: { fassung: string; direkt: string[]; abgeleitet: { praefix: string }[]; frueher?: string[]; geteilt: { pfad: string; art: string }[]; sperrpfade_gezielt: ({ praefix: string } | { genau: string })[] }[] }
 
 export function varianten(pfad: string): string[] {
   const v = new Set<string>([pfad]);
@@ -15,15 +15,27 @@ export function varianten(pfad: string): string[] {
   v.add(pfad.replace(/^\/([a-z]+)\//, '/$1/./'));
   v.add(pfad.replace(/^\/([a-z]+)\//, '/$1/x/../'));
   v.add(pfad + '?v=1');
+  // Kodierte Trennzeichen und Punktsegmente
+  v.add(pfad.replace(/\/(f\d+\/)$/, '%2F$1'));
+  v.add(pfad.replace(/\/(f\d+\/)$/, '%5C$1'));
+  v.add(pfad.replace(/\/(f\d+\/)$/, '\\$1'));
+  v.add(pfad.replace(/^\/([a-z]+)\//, '/$1/x/%2e%2e/'));
+  v.add(pfad.replace(/^\/([a-z]+)\//, '/$1%2F'));
   return [...v];
 }
 
 export async function pruefeSperrwirkung(o: {
   basis: string; headers: Record<string, string>; verzeichnis: Verzeichnis; dateien: string[]; fassung: string; kontrolltexte: string[]; erwartetGesperrt: boolean;
+  /** Offene Kontrolladresse: muss 200 liefern, sonst ist eine 403 kein Sperrnachweis (z. B. Zugangsschutz lehnt ab). */
+  positivkontrolle?: string;
 }): Promise<{ zeilen: Pruefzeile[]; offen: number; mitInhalt: number }> {
+  const kontrolle = o.positivkontrolle ?? '/ueber/';
+  const k = await fetch(o.basis + kontrolle, { headers: o.headers, redirect: 'manual' });
+  await k.arrayBuffer();
+  if (k.status !== 200) throw new Error(`Positivkontrolle ${kontrolle} liefert ${k.status} statt 200. Anmeldung oder Gesamtsperre? Eine 403 wäre hier kein Nachweis einer gezielten Sperre.`);
   const e = o.verzeichnis.fassungen.find((x) => x.fassung === o.fassung);
   if (!e) throw new Error(`Fassung ${o.fassung} nicht im Verzeichnis.`);
-  const praefixe = [...e.direkt, ...e.abgeleitet.map((a) => a.praefix)];
+  const praefixe = [...e.direkt, ...e.abgeleitet.map((a) => a.praefix), ...(e.frueher ?? [])];
   const urls = new Set<string>();
   for (const p of praefixe) {
     for (const d of o.dateien.filter((x) => x.startsWith(p))) urls.add(d);

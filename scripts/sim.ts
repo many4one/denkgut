@@ -10,7 +10,12 @@ import { lokalAktiveVersion, lokalVersionen, lokalZurueckrollen } from './lib/zi
 const befehl = process.argv[2];
 const quelle = quelleAusUmgebung();
 if (befehl === 'einrichten') {
-  if (quelle.startsWith('datei:') && !existsSync(quelle.slice(6))) {
+  // Nie still einen leeren Sperrstand erzeugen, wenn es um ein echtes Ziel oder CI geht.
+  if (process.env.CI === 'true' || !quelle.startsWith('datei:')) {
+    console.error(`„sim einrichten“ ist nur für die lokale Simulation gedacht (Quelle ${quelle}${process.env.CI === 'true' ? ', CI' : ''}). Kein leerer Sperrstand angelegt.`);
+    process.exit(1);
+  }
+  if (!existsSync(quelle.slice(6))) {
     schreibeJson(quelle.slice(6), { format: SPERRFORMAT, sperren: [] });
     console.log(`Leerer simulierter Sperrstand angelegt: ${quelle.slice(6)}`);
   } else console.log('Sperrstand vorhanden.');

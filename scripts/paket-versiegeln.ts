@@ -3,7 +3,7 @@
 // Nur für das erfundene Beispielpaket. Danach muss „npm run pruefen:paket“ bestehen.
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, dirname, resolve } from 'node:path';
-import { sha256, fassungsHash } from '../src/lib/hash.ts';
+import { sha256, bindungsHash } from '../src/lib/hash.ts';
 import type { Paket } from '../src/lib/vertrag.ts';
 
 const pfad = resolve(process.argv[2] ?? 'daten/beispiel/paket.json');
@@ -29,7 +29,7 @@ for (const s of paket.sammlungen) {
     for (const t of sf.teile) {
       const f = paket.werke.find((w) => w.id === t.werk)?.fassungen.find((x) => x.id === t.fassung);
       if (!f) throw new Error(`Teil ${t.fassung} nicht gefunden.`);
-      t.sha256 = fassungsHash(f);
+      t.sha256 = bindungsHash(paket, f);
     }
   }
 }
