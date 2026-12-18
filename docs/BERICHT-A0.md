@@ -24,6 +24,9 @@ Gesamtsperre der sicherere Weg, weil sie keine Annahme über Pfadnormalisierung 
 **Kleinste nächste Änderung:** Eine isolierte Testsubdomain mit Access und drei eng begrenzten Tokens
 einrichten (siehe [`cloudflare-test.md`](cloudflare-test.md)). Dann Fall B mit der Betreiberin
 vereinbaren und durchführen, und zwar als Erstes, vor jedem weiteren Ausbau.
+Der Plan dazu steht in [`cloudflare-versuch-plan.md`](cloudflare-versuch-plan.md). Der Abgleich mit der Cloudflare-Dokumentation
+fand neun Stellen im Code, die vorher behoben werden müssen (V1–V9). Die wichtigste: Die Nachprüfung nach dem Upload
+ruft `…/index.html` und `/_headers` ab. Cloudflare leitet die einen um und liefert die anderen nicht aus.
 
 ## Abnahmefälle
 

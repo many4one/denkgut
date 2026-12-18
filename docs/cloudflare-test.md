@@ -3,6 +3,10 @@
 Dieser Teil von A0 ist **extern offen**: In der Entwicklungsumgebung gab es weder
 ein Cloudflare-Konto noch eine Testzone oder Berechtigungen. Die Konfiguration ist
 vorbereitet; die folgenden Schritte sind der kleinste noch nötige Versuch.
+
+**Ausführlicher Versuchsplan** mit Entscheidungsregeln, Sitzungen, Protokollvorlage und Vorarbeiten im Code:
+[`cloudflare-versuch-plan.md`](cloudflare-versuch-plan.md). Er geht dieser Kurzanleitung vor; vor allem müssen
+die dort genannten Vorarbeiten V1–V9 erledigt sein, bevor bei Cloudflare etwas hochgeladen wird.
 Angaben zu Tarifen und Funktionen stammen aus der Cloudflare-Dokumentation und
 sind beim Einrichten zu bestätigen.
 
