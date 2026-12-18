@@ -36,3 +36,12 @@ export function letzterWirksamer(ziel?: string, host?: string) {
 export function schreibe(e: Eintrag) {
   protokolliere(PROTOKOLL, e as unknown as Record<string, unknown>);
 }
+
+/** Alle Digests, die je an diesem Ziel bestätigt wurden (Rückrollen auf sie ist keine Abweichung). */
+export function bestaetigteDigests(ziel?: string, host?: string): string[] {
+  return [...versuche().values()]
+    .filter((v) => v.status === 'bestaetigt' || v.status === 'wirksam-nach-zustandspruefung')
+    .filter((v) => (!ziel || v.start.ziel === ziel) && (!host || !v.start.host || v.start.host === host))
+    .map((v) => v.start.digest ?? '')
+    .filter(Boolean);
+}

@@ -53,42 +53,78 @@ weil ihr Ausdruck den Adressbereich trifft.
 `hochladen` erzeugt `.denkgut/wrangler.generated.jsonc` (Workers Static Assets,
 `auto-trailing-slash`, `404-page`, eigene Domain als Route) und ruft
 `npx wrangler@4.176.0 deploy` für eine geprüfte Kopie des Dateisatzes auf. Danach liest
-es `denkgut-stand.txt` mit dem Service-Token, vergleicht den Digest und prüft Stichproben
-(Prüfsummen einzelner Dateien).
+es `denkgut-stand.txt` mit dem Service-Token. Die Datei muss genau einen Digest mit Zeilenende enthalten.
+Danach ruft es jede Datei außerhalb aktiver Sperren ab und vergleicht ihre Prüfsumme mit der Dateiliste.
+`npm run zustand -- --ziel cloudflare` liest dagegen nur die Standdatei. Weicht das Ziel von jedem bestätigten
+Stand ab, stoppt der nächste Upload, bis die Abweichung mit `--abweichung-geklaert "<Name, Begründung>"` bewusst übergangen wird.
 
 ## Schritt 3 · Fall A bis F gegen die Testadresse
 
 `npm run pruefen:extern` funktioniert gegen die echte Adresse, wenn
-`CF_ACCESS_CLIENT_ID`/`SECRET` gesetzt sind:
+`CF_ACCESS_CLIENT_ID`/`SECRET` gesetzt sind. Die Prüfung hat zwei Schritte.
+
+**Vor der Sperre** belegen, dass die vorgesehenen Dateien lesbar sind und wo der Kontrolltext steht.
+Das schreibt einen Vorher-Nachweis nach `.protokoll/pruefung-vorher-<Fassung>.json`:
 
 ```bash
 npm run pruefen:extern -- --basis https://$DENKGUT_TEST_HOST --fassung werk-standmitteilung-f1 --kontrolltext "siebzehn blaue Ordner" --offen
 ```
 
+**Nach der Sperre** muss jede vorher lesbare Datei eine eindeutige 403 ohne Kontrolltext liefern,
+ebenso jede Adressvariante. Die Vergleichsfassung muss lesbar bleiben:
+
+```bash
+npm run pruefen:extern -- --basis https://$DENKGUT_TEST_HOST --fassung werk-standmitteilung-f1 --vergleich werk-standmitteilung-f2 --vergleich-text "neun Ellen"
+```
+
+Beide Schritte enden bei jedem Fehlschlag mit Exitcode 1. Als Fehlschlag gelten Serverfehler, fehlende Dateien,
+unklare Weiterleitungen, eine bloße Anmeldeseite, eine 403 mit altem Text und eine nicht mehr lesbare Vergleichsfassung.
+Ohne Vorher-Nachweis oder ohne Vergleichsfassung prüft der zweite Schritt nur, wenn das ausdrücklich verlangt wird
+(`--ohne-vorher` nur zusammen mit `--kontrolltext`, `--ohne-vergleich`). `--vergleich` verlangt `--vergleich-text`:
+Status 200 allein belegt keine Lesbarkeit. Varianten der Adressen müssen nach der Sperre ebenfalls eine 403 liefern;
+vor der Sperre dürfen sie fehlen oder weiterleiten. Geteilte Seiten (Start, Listen) dürfen lesbar bleiben,
+aber den alten Text nie zeigen.
+
 **Fall B (entscheidend)** – mit der Betreiberin vereinbaren, nicht selbst den Mac abschalten:
 
-1. Cache füllen: obigen Befehl mit `--offen` ausführen.
+1. Vorher-Nachweis und Cache füllen: den ersten Befehl (`--offen`) ausführen.
 2. Mac ausschalten oder vollständig vom Netz trennen.
 3. Auf dem zweiten Gerät im Dashboard: Security → WAF → Custom rules → neue Regel,
    Ausdruck aus dem Notfallblatt („Gezielt“ für `werk-standmitteilung-f1`), Aktion **Block**,
    Beschreibung genau wie im Notfallblatt, z. B. `denkgut-sperre|s-20270110-0930|gezielt|werk-standmitteilung-f1|2027-01-10`.
 4. Zeit bis zur Wirkung notieren. Vom zweiten Gerät mit angemeldetem Browser
    Artikel, PDF, Dossier, Übernahme, `_pagefind`-Dateien und Feed abrufen.
-5. Nach dem Einschalten des Macs: `npm run pruefen:extern -- --basis … --fassung werk-standmitteilung-f1`
-   muss für alle Adressen „gesperrt“ melden; Fassung 2 bleibt lesbar.
+5. Nach dem Einschalten des Macs den zweiten Befehl ausführen. Er muss „Bestanden“ melden.
 
 **Fall D**: im Dashboard (Workers → Deployments) auf die Bereitstellung vor der Sperre
 zurückrollen und erneut prüfen, auch die „früheren Adressen“ aus dem Verzeichnis.
 **Fall F**: Gesamtsperre mit dem Ausdruck aus dem Notfallblatt. Er sperrt alles außer der
 Standdatei `/denkgut-stand.txt`, die nur einen Digest enthält, damit ein Upload klärbar bleibt.
+Bei Cloudflare gilt diese Ausnahme nur nach dem Pfad; dass die Datei nur einen Digest enthält, prüft allein die Simulation
+am Rand. Echt sichern das `bauen` und `hochladen`, die keine andere Standdatei zulassen.
 
-**Wiederherstellen (zu Fall B/D)**: Erst bereinigt neu bauen und hochladen. Dann die Regel deaktivieren,
-nicht löschen. Danach **den Cache der Zone leeren** (Purge Everything) und die frühere Adresse prüfen:
-Sie darf den alten Text nicht mehr zeigen, sondern nur noch 404.
+**Bereinigen (zu Fall B, D und F)**: Die alte Fassung bleibt gesperrt, die Regel bleibt aktiv.
+Die bereinigte Fassung entsteht als **neue Fassung** mit eigener Kennung und Nummer und damit unter einer eigenen Adresse.
+Der Aufbau verweigert, den Inhalt einer bereits vergebenen Fassung zu ändern (Inhalts-Fingerabdruck im Adressbuch).
+Unter der alten Adresse kann deshalb nie ein anderer Text erscheinen.
+Ältere Bereitstellungen und Zwischenspeicher führen keine zwei Inhalte unter derselben Adresse.
+Nach der Freigabe nur den neuen Kontrolltext akzeptieren:
+
+```bash
+npm run pruefen:extern -- --basis https://$DENKGUT_TEST_HOST --fassung werk-standmitteilung-f3 --kontrolltext "<neuer Kontrolltext>" --verboten "siebzehn blaue Ordner" --offen
+```
+
+Danach auf eine ältere Bereitstellung zurückrollen: Die alte Adresse muss gesperrt bleiben.
+
+**Nur bei einer irrtümlichen Sperre** wird sie aufgehoben. Dann erscheint genau derselbe Inhalt wieder.
+Die Regel deaktivieren, nicht löschen. Danach **den Cache der Zone leeren** (Purge Everything)
+und die Adresse prüfen. Lokal geht das nur mit `npm run entsperren -- … --wieder-veroeffentlichen`.
+
+**Feed**: Die gezielte Regel sperrt auch `/feed.xml`, weil der Feed Textauszüge enthält. Solange die Sperre
+der alten Fassung besteht, bleibt der Feed gesperrt, auch wenn er bereinigt neu gebaut wurde. Das ist in A0 offen.
 
 `pruefen:extern` ruft zuerst eine offene Kontrolladresse ab (`/ueber/`). Liefert sie nicht 200,
-bricht die Prüfung ab, weil eine 403 sonst auch von Access stammen könnte. Als Sperre zählt nur
-eine 403. Serverfehler, 404, Weiterleitungen und Anmeldeseiten gelten als Fehlschlag.
+bricht die Prüfung ab, weil eine 403 sonst auch von Access stammen könnte.
 
 ## Zu prüfende Annahmen
 

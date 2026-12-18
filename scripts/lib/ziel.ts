@@ -53,9 +53,9 @@ export function lokalZustand(): Zielstand {
   const ordner = join(SIM_ZIEL, 'versionen', v);
   const stand = join(ordner, STANDDATEI);
   const tatsaechlich = dateiliste(ordner).digest;
-  const behauptet = existsSync(stand) ? readFileSync(stand, 'utf8').trim() : null;
-  // Nur ein in sich stimmiger Stand gilt als Digest; sonst bestätigt nichts diesen Stand.
-  if (behauptet !== tatsaechlich) {
+  const behauptet = existsSync(stand) ? readFileSync(stand, 'utf8') : null;
+  // Nur ein in sich stimmiger Stand gilt als Digest – exakt, mit festem Zeilenende; sonst bestätigt nichts diesen Stand.
+  if (behauptet !== tatsaechlich + '\n') {
     return { erreichbar: true, version: v, digest: `abweichend:${tatsaechlich}`, hinweis: 'Standdatei fehlt oder weicht von den ausgelieferten Dateien ab' };
   }
   return { erreichbar: true, version: v, digest: tatsaechlich, hinweis: 'Standdatei und Dateien stimmen überein' };
@@ -89,21 +89,33 @@ export function cloudflareHochladen(site: string, host: string, version: string,
   if (r.status !== 0) throw new Error(`wrangler deploy endete mit Status ${r.status}`);
 }
 
-export async function cloudflareZustand(host: string, stichproben: { pfad: string; sha256: string }[] = []): Promise<Zielstand> {
+/** Basis der Testadresse. Nur Tests setzen DENKGUT_TEST_RAND auf einen lokalen Server. */
+const randBasis = (host: string) => process.env.DENKGUT_TEST_RAND ?? `https://${host}`;
+
+/**
+ * Zielstand bei Cloudflare. Die Standdatei muss exakt einen Digest mit Zeilenende enthalten.
+ * Mit Dateiliste wird jede Datei abgerufen und gegen ihre Prüfsumme verglichen; eine 403 (gesperrt)
+ * ist nicht prüfbar und wird gezählt, jede andere Abweichung macht den Stand „abweichend“.
+ */
+export async function cloudflareZustand(host: string, dateien: { pfad: string; sha256: string }[] = []): Promise<Zielstand> {
   const id = process.env.CF_ACCESS_CLIENT_ID, geheim = process.env.CF_ACCESS_CLIENT_SECRET;
   if (!id || !geheim) return { erreichbar: false, digest: null, version: null, hinweis: 'CF_ACCESS_CLIENT_ID/SECRET fehlen (Service-Token für den Zugangsschutz)' };
+  const kopf = { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': geheim };
   try {
-    const r = await fetch(`https://${host}/${STANDDATEI}`, { headers: { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': geheim }, redirect: 'manual' });
+    const r = await fetch(`${randBasis(host)}/${STANDDATEI}`, { headers: kopf, redirect: 'manual' });
     if (r.status === 404) return { erreichbar: true, digest: null, version: null, hinweis: 'keine Standdatei (leeres Ziel?)' };
     if (r.status !== 200) return { erreichbar: false, digest: null, version: null, hinweis: `Status ${r.status}` };
-    const digest = (await r.text()).trim();
-    // Stichproben: Inhalt einzelner Dateien gegen die Dateiliste prüfen.
-    for (const d of stichproben) {
-      const a = await fetch(`https://${host}${d.pfad}`, { headers: { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': geheim }, redirect: 'manual' });
+    const roh = await r.text();
+    if (!/^[0-9a-f]{64}\n$/.test(roh)) return { erreichbar: true, digest: `abweichend:${roh.slice(0, 80)}`, version: null, hinweis: 'Standdatei enthält nicht genau einen Digest mit Zeilenende' };
+    const digest = roh.slice(0, 64);
+    let gesperrt = 0;
+    for (const d of dateien) {
+      const a = await fetch(`${randBasis(host)}${d.pfad}`, { headers: kopf, redirect: 'manual' });
       const ist = createHash('sha256').update(Buffer.from(await a.arrayBuffer())).digest('hex');
-      if (a.status !== 200 || ist !== d.sha256) return { erreichbar: true, digest: null, version: null, hinweis: `Stichprobe ${d.pfad} weicht ab (Status ${a.status})` };
+      if (a.status === 403) { gesperrt++; continue; }
+      if (a.status !== 200 || ist !== d.sha256) return { erreichbar: true, digest: `abweichend:${digest}`, version: null, hinweis: `Datei ${d.pfad} weicht ab (Status ${a.status})` };
     }
-    return { erreichbar: true, digest, version: null, hinweis: `Standdatei gelesen, ${stichproben.length} Stichproben stimmen` };
+    return { erreichbar: true, digest, version: null, hinweis: dateien.length ? `Standdatei gelesen, ${dateien.length - gesperrt} Dateien stimmen, ${gesperrt} gesperrt (nicht prüfbar)` : 'Standdatei gelesen, keine Dateien geprüft' };
   } catch (e) {
     return { erreichbar: false, digest: null, version: null, hinweis: String(e) };
   }

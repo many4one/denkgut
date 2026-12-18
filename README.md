@@ -71,10 +71,11 @@ Dann <http://127.0.0.1:4321/> öffnen.
 | `npm run zustand -- --ziel lokal` | Zielstand feststellen und einen unklaren Versuch klären |
 | `npm run sperren -- --fassung <id> --grund "<Text>"` | gezielte Sperre (`--streng` auch Titel-Seiten) |
 | `npm run sperren -- --gesamt --grund "<Text>"` | gesamten Auftritt sperren |
-| `npm run entsperren -- --sperre <id> --freigabe "<Name, Datum>"` | Sperre ausdrücklich aufheben (bleibt mit Vermerk erhalten) |
+| `npm run entsperren -- --sperre <id> --freigabe "<Name, Datum>"` | Sperre ausdrücklich aufheben (bleibt mit Vermerk erhalten); bei vorhandenen Bereitstellungen nur mit `--wieder-veroeffentlichen` |
 | `npm run sim -- status \| zweitgeraet \| zurueckrollen --version <id>` | Simulation: Stand, Notfallkopie, alte Bereitstellung |
 | `npm run ziel:simulieren` | simuliertes Testziel unter <http://127.0.0.1:4322/> (aktive Version, Sperren, Cache) |
-| `npm run pruefen:extern -- --basis <url> --fassung <id>` | Sperrwirkung von außen über alle Adressen und Nebenformen prüfen |
+| `npm run pruefen:extern -- --basis <url> --fassung <id> --kontrolltext "<Text>" --offen` | vor der Sperre: Lesbarkeit und Kontrolltext belegen (Vorher-Nachweis) |
+| `npm run pruefen:extern -- --basis <url> --fassung <id> --vergleich <id> --vergleich-text "<Text>"` | nach der Sperre: jede vorher lesbare Datei und jede Variante eindeutig 403, Vergleichsfassung lesbar |
 | `npm test` | alle automatischen Tests (≈ 2–3 Minuten) |
 | `npm run typen` | Typprüfung |
 
@@ -95,9 +96,12 @@ Paket ──prüfen──► Aufbau ──► ausgabe/site  ──Vorschau──
   abgeleiteten und geteilten Ausgaben, fertige Cloudflare-Regelausdrücke und das
   Notfallblatt. Kontrollangaben gelangen nicht in die Website. Mit
   `DENKGUT_AUSGABE=/pfad/außerhalb/von/git` liegt die Ausgabe außerhalb des Repositorys.
-  Ersetzt wird nur ein Ordner, den Denkgut selbst angelegt hat (Marke `.denkgut-erzeugt`) oder
-  der leer ist. Das Projekt, seine Elternordner, der Benutzerordner und fremde Ordner werden nie
-  gelöscht; der Aufbau bricht dann vorher ab.
+  Ersetzt wird nur ein Ordner, den Denkgut selbst angelegt hat (Marke `.denkgut-erzeugt`), eine
+  Ausgabe einer früheren Version (nur `site` und `kontrolle` mit Denkgut-Dateiliste) oder ein leerer Ordner.
+  Das Projekt, seine Elternordner, der Benutzerordner und fremde Ordner werden nie gelöscht; eine leere
+  Variable ist ein Fehler. Der Aufbau bricht dann vorher ab. Die neue Ausgabe entsteht vollständig neben
+  der alten (gleiches Laufwerk) und ersetzt sie erst, wenn sie fertig ist; bei einem Fehler bleibt die
+  letzte geprüfte Ausgabe unverändert.
 - **Vorschau, Prüfung und Übertragung** sind getrennte Befehle. Der Upload verweigert:
   ohne Bestätigung, bei verändertem Dateisatz, bei anderem Ziel, wenn eine
   ausgelieferte Fassung inzwischen gesperrt ist, bei Gesamtsperre und solange ein
@@ -112,7 +116,8 @@ Paket ──prüfen──► Aufbau ──► ausgabe/site  ──Vorschau──
 - **Adressbuch** (`daten/beispiel/adressbuch.json`): Hier steht jede Adresse, die ein Aufbau je
   vergeben hat, je Fassung. Ein Rückrollen kann alte Adressen wieder ausliefern, zum Beispiel
   nach einer Slug-Änderung oder bei einem entfernten Dossier. Das Verzeichnis führt sie deshalb unter
-  „frühere Adressen“ und sperrt sie mit. Einträge werden nie entfernt. Neue Einträge legt
+  „frühere Adressen“ und sperrt sie mit. Dazu steht je Fassung ein Inhalts-Fingerabdruck: Eine vergebene
+  Fassung ist unveränderlich, eine Änderung ihres Inhalts stoppt den Aufbau. Einträge werden nie entfernt. Neue Einträge legt
   nur ein lokaler Aufbau an; sie werden mit dem Paket eingecheckt. In CI bricht der Aufbau
   bei neuen Adressen ab.
 
@@ -131,23 +136,30 @@ und der Feed, weil er einen Textauszug enthält. Seiten mit nur Titel und Link
 
 **Ohne Mac** genügt das Notfallblatt (`npm run sim -- zweitgeraet` legt die Kopie an;
 im Echtbetrieb in einen Passwortmanager). Es enthält für jede Fassung den fertigen
-Cloudflare-Ausdruck für eine WAF-Regel mit Aktion „Block“. Siehe
+Cloudflare-Ausdruck für eine WAF-Regel mit Aktion „Block“ und die Regelbeschreibung, die genau so
+einzutragen ist (`denkgut-sperre|…`). Ohne sie, mit unbekannter Fassung, falschem Host oder einem Ausdruck,
+der nicht alle Adressen der Fassung abdeckt, stoppt der nächste Aufbau, statt eine Sperre vorzutäuschen. Siehe
 [`docs/cloudflare-test.md`](docs/cloudflare-test.md).
 
 **Nächster Aufbau**: `npm run bauen` liest den Sperrstand zuerst und lässt
 gesperrte Fassungen und alle Sammlungen mit ihnen weg. Ohne erreichbaren
 Sperrstand wird nichts gebaut.
 
-**Wiederherstellen**: erst bereinigt neu bauen, hochladen und prüfen, dann bewusst aufheben:
+**Bereinigen**: Die alte Fassung bleibt gesperrt. Die bereinigte Fassung wird als neue Fassung
+(neue Kennung und Nummer) mit eigener Adresse angelegt, gebaut, bestätigt und hochgeladen. Danach nur den neuen
+Kontrolltext akzeptieren (`pruefen:extern … --offen --kontrolltext "<neu>" --verboten "<alt>"`) und den Rückfall
+auf eine ältere Bereitstellung prüfen: Die alte Adresse bleibt gesperrt.
+
+**Irrtümliche Sperre aufheben** (derselbe Inhalt soll wieder erscheinen):
 
 ```bash
-npm run entsperren -- --sperre <id> --freigabe "Name, Datum, Begründung"
+npm run entsperren -- --sperre <id> --freigabe "Name, Datum, Begründung" --wieder-veroeffentlichen
 ```
 
-`entsperren` verweigert, solange die aktive Bereitstellung noch Dateien im gesperrten Bereich
-enthält, weil Aufheben sie sofort wieder ausliefern würde. Wer das ausdrücklich will, setzt
-`--wieder-veroeffentlichen`. Nach jedem Aufheben ist der Zwischenspeicher am Rand zu leeren
-(bei Cloudflare: Purge Everything). Danach die frühere Adresse prüfen.
+Ohne `--wieder-veroeffentlichen` verweigert `entsperren`, solange die aktive oder eine ältere Bereitstellung
+Dateien im gesperrten Bereich enthält. Sonst würden sie sofort oder nach einem Rückrollen wieder ausgeliefert.
+Nach jedem Aufheben ist der Zwischenspeicher am Rand zu leeren (bei Cloudflare: Purge Everything).
+Danach die Adresse prüfen.
 
 Aufgehobene Sperren bleiben mit Vermerk im Sperrstand. Eine Gesamtsperre aufheben
 lässt frühere gezielte Sperren bestehen.

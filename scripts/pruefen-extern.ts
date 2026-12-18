@@ -1,19 +1,64 @@
-// Sperrwirkung von außen prüfen (Simulation oder Testadresse).
-//   npm run pruefen:extern -- --basis <url> --fassung <id> [--kontrolltext "<Text>"] [--offen]
+// Sperrwirkung von außen prüfen (Simulation oder Testadresse). Zwei Schritte:
+//
+//   1. Vor der Sperre belegen, was lesbar ist (schreibt einen Vorher-Nachweis):
+//      npm run pruefen:extern -- --basis <url> --fassung <id> --kontrolltext "<Text>" --offen
+//   2. Nach der Sperre prüfen (liest den Vorher-Nachweis):
+//      npm run pruefen:extern -- --basis <url> --fassung <id> --vergleich <id> --vergleich-text "<Text>"
+//
+// Nach Freigabe einer bereinigten Fassung: --offen mit --kontrolltext "<neuer Text>" und
+// --verboten "<alter Text>" – der alte Text darf nirgends mehr vorkommen.
+// Jeder Fehlschlag (Serverfehler, Weiterleitung, fehlende Datei, Anmeldung) endet mit Exitcode 1.
 // Anmeldung: DENKGUT_PRUEF_TOKEN (Simulation) oder CF_ACCESS_CLIENT_ID/SECRET (Testadresse).
 import { resolve } from 'node:path';
-import { argument, schalter, leseJson, type Dateiliste } from './lib/werkzeuge.ts';
-import { pruefeSperrwirkung } from './lib/sperrwirkung.ts';
+import { existsSync } from 'node:fs';
+import { argument, schalter, leseJson, schreibeJson, type Dateiliste } from './lib/werkzeuge.ts';
+import { pruefeSperrwirkung, type VorherNachweis } from './lib/sperrwirkung.ts';
 
+const stopp = (m: string): never => { console.error('ABGEBROCHEN: ' + m); process.exit(1); };
 const basis = argument('basis') || 'http://127.0.0.1:4322';
-const fassung = argument('fassung');
-if (!fassung) { console.error('--fassung <id> fehlt'); process.exit(1); }
+const fassung = argument('fassung') || stopp('--fassung <id> fehlt');
+const offen = schalter('offen');
 const headers: Record<string, string> = {};
 if (process.env.DENKGUT_PRUEF_TOKEN) headers['cf-access-jwt-assertion'] = process.env.DENKGUT_PRUEF_TOKEN;
 if (process.env.CF_ACCESS_CLIENT_ID) { headers['CF-Access-Client-Id'] = process.env.CF_ACCESS_CLIENT_ID; headers['CF-Access-Client-Secret'] = process.env.CF_ACCESS_CLIENT_SECRET ?? ''; }
 const verzeichnis = leseJson(resolve(argument('verzeichnis') || 'ausgabe/kontrolle/verzeichnis.json'));
 const liste = leseJson<Dateiliste>(resolve(argument('dateiliste') || 'ausgabe/kontrolle/dateiliste.json'));
-const r = await pruefeSperrwirkung({ basis, headers, verzeichnis: verzeichnis as never, dateien: liste.dateien.map((d) => d.pfad), fassung, kontrolltexte: argument('kontrolltext') ? [argument('kontrolltext')!] : [], erwartetGesperrt: !schalter('offen') });
-for (const z of r.zeilen) console.log(`${z.bewertung.padEnd(10)} ${String(z.status).padEnd(4)} ${z.kontrolltext ? 'TEXT ' : '     '}${z.url} ${z.quelle}`);
-console.log(`\n${r.zeilen.length} Adressen geprüft, ${r.offen} offen, unklar (kein 403) oder nur Anmeldung, ${r.mitInhalt} mit Kontrolltext.`);
-process.exit(schalter('offen') ? 0 : r.offen ? 1 : 0);
+const vorherPfad = resolve(argument('vorher') || `.protokoll/pruefung-vorher-${fassung}.json`);
+const kontrolltexte = argument('kontrolltext') ? [argument('kontrolltext')!] : [];
+
+let vorher: VorherNachweis | undefined;
+let vergleich: { fassung: string; kontrolltexte: string[] } | undefined;
+if (offen) {
+  if (!kontrolltexte.length && !schalter('ohne-kontrolltext')) stopp('--kontrolltext "<Text>" fehlt: Ohne Kontrolltext ist nicht belegt, dass der Inhalt lesbar war.');
+} else {
+  if (existsSync(vorherPfad)) vorher = leseJson<VorherNachweis>(vorherPfad);
+  else if (!schalter('ohne-vorher')) stopp(`Kein Vorher-Nachweis (${vorherPfad}). Erst vor der Sperre mit --offen prüfen, oder ausdrücklich --ohne-vorher.`);
+  else if (!kontrolltexte.length) stopp('--ohne-vorher braucht --kontrolltext "<alter Text>": Sonst gälte auch eine 403 mit altem Text als Sperre.');
+  if (vorher && !vorher.mitKontrolltext?.length) stopp('Vorher-Nachweis belegt den Kontrolltext in keiner Datei; er belegt nichts.');
+  if (vorher && vorher.basis !== basis) stopp(`Vorher-Nachweis gilt für ${vorher.basis}, nicht für ${basis}.`);
+  if (vorher && !vorher.lesbar.length) stopp('Vorher-Nachweis enthält keine lesbare Datei; er belegt nichts.');
+  const v = argument('vergleich');
+  if (v && !argument('vergleich-text') && !schalter('vergleich-ohne-text')) stopp('--vergleich-text "<Text>" fehlt: Lesbar heißt Inhalt, nicht nur Status 200 (oder ausdrücklich --vergleich-ohne-text).');
+  if (v) vergleich = { fassung: v, kontrolltexte: argument('vergleich-text') ? [argument('vergleich-text')!] : [] };
+  else if (!schalter('ohne-vergleich')) stopp('--vergleich <Fassung> fehlt: Eine gezielte Sperre ist erst belegt, wenn eine andere Fassung lesbar bleibt (oder ausdrücklich --ohne-vergleich).');
+}
+
+const r = await pruefeSperrwirkung({
+  basis, headers, verzeichnis: verzeichnis as never, dateien: liste.dateien.map((d) => d.pfad), fassung, kontrolltexte,
+  erwartetGesperrt: !offen, vorher, vergleich, verboteneTexte: argument('verboten') ? [argument('verboten')!] : [],
+});
+for (const z of r.zeilen) console.log(`${z.bewertung.padEnd(10)} ${z.art.padEnd(9)} ${String(z.status).padEnd(4)} ${z.kontrolltext ? 'TEXT ' : '     '}${z.url} ${z.quelle}`);
+console.log(`\n${r.zeilen.length} Adressen geprüft, ${r.mitInhalt} mit Kontrolltext.`);
+for (const h of r.hinweise) console.log('Hinweis: ' + h);
+if (!r.bestanden) {
+  console.log(`\nNICHT BESTANDEN (${r.fehlschlaege.length}):`);
+  for (const f of r.fehlschlaege.slice(0, 40)) console.log('  - ' + f);
+  if (r.fehlschlaege.length > 40) console.log(`  … und ${r.fehlschlaege.length - 40} weitere`);
+  process.exit(1);
+}
+if (offen && r.vorher) {
+  schreibeJson(vorherPfad, r.vorher);
+  console.log(`Bestanden: ${r.vorher.lesbar.length} Dateien lesbar, ${r.vorher.mitKontrolltext.length} mit Kontrolltext. Vorher-Nachweis: ${vorherPfad}`);
+} else {
+  console.log(`Bestanden: alle ${r.zeilen.filter((z) => z.art !== 'vergleich').length} Adressen eindeutig gesperrt (403)${vergleich ? `, ${vergleich.fassung} lesbar` : ''}.`);
+}

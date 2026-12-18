@@ -46,7 +46,8 @@ test('Leseaufgabe mit Tastatur, Fußnote, Rücksprung, Suche und Übernahme', { 
   const letzter = f2.abschnitte.flatMap((a: any) => a.bloecke).filter((b: any) => 'absatz' in b).at(-1);
   letzter.absatz.segmente.push({ beleg: 'b-anregung' });
   writeFileSync(paketPfad, JSON.stringify(paket, null, 2));
-  const bau = skript(w, 'bauen');
+  // Abgewandeltes Testpaket: eigenes Adressbuch, denn das eingecheckte hält den Inhalt von Fassung 2 fest.
+  const bau = skript(w, 'bauen', [], { DENKGUT_ADRESSBUCH: join(w, '.sim/adressbuch-oberflaeche.json') });
   assert.equal(bau.status, 0, bau.ausgabe);
   const rand = await starteRand({ wurzel: () => join(w, 'ausgabe/site') });
   const browser = await starteChromium();

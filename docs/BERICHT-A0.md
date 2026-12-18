@@ -1,6 +1,6 @@
 # Bericht Denkgut A0
 
-Stand: 18. Dezember 2026, nach der externen Prüfung · Branch `claude/a0-prototyp` · nur erfundene Daten
+Stand: 18. Dezember 2026, nach der zweiten Korrekturrunde zur externen Prüfung · Branch `claude/a0-prototyp` · nur erfundene Daten
 
 ## Kernfrage und Urteil
 
@@ -61,6 +61,8 @@ Fehlgeschlagen ist kein Fall. Alle Anbieterteile sind offen, nicht fehlgeschlage
   nach der Freigabe wird abgewiesen.
 - **F**: Unter Gesamtsperre ist alles gesperrt, auch 404-Seiten, Schriften und Suche. Ein Upload geht nur
   ausdrücklich, ein Aufheben nur mit Freigabevermerk. Frühere gezielte Sperren bleiben bestehen.
+  Bereinigt wird als neue Fassung f3 unter eigener Adresse. Sie ist lesbar, der alte Kontrollsatz steht nirgends, und f1
+  bleibt auch nach dem Rückrollen gesperrt. Ein geänderter Text unter einer vergebenen Adresse stoppt den Aufbau.
 
 ## Getestete Adressen (ohne Zugangsdaten)
 
@@ -137,26 +139,39 @@ Gegenprüfung widerlegt.
 
 ## Externe Prüfung von e06509d: sechs Befunde
 
-Eine externe Prüfung (Codex, auf dem Mac der Betreiberin) fand sechs Fehler. Alle sechs habe ich
-unabhängig nachgestellt, und alle sechs ließen sich bestätigen. Vier davon traten in einer Wegwerfkopie
-tatsächlich auf. Zwei waren aus Code und Anleitung eindeutig belegt. Die Korrekturen sind mit Gegenproben in
-`tests/korrekturen.test.ts` abgesichert; jede Gegenprobe stellt den gemeldeten Fehlerfall nach.
-Die ausführliche Prüfdatei lag auf dem Mac und war in dieser Umgebung nicht lesbar. Grundlage waren
-die sechs zusammengefassten Befunde.
+Die externe Prüfung (Codex) galt dem Stand e06509d. Er stammt aus dem Verlauf vor dem Neuschreiben der Autor-E-Mail
+und ist inhaltlich gleich 8ae85e7. Sie fand sechs Fehler. Die erste Korrekturrunde (c95b8a4) beruhte nur auf der
+Zusammenfassung. Die zweite Runde folgt dem ausführlichen Prüfbericht mit seinen genauen Forderungen.
 
-| # | Befund | Bestätigt durch | Korrektur | Gegenprobe |
+Vorgehen in der zweiten Runde:
+
+- Jede Forderung hat eine Gegenprobe in `tests/korrekturen.test.ts`, nur mit erfundenen Daten und in Wegwerfkopien.
+- Dieselbe Testdatei lief gegen den alten Stand 8ae85e7. Dort schlagen alle 15 Tests fehl, und zwar jeweils an
+  einer Zusicherung zum gemeldeten Fehler, nicht an fehlenden Funktionen beim Laden.
+- Danach suchten sechs unabhängige Prüfer (einer je Befund) nach Lücken in den Korrekturen. Ein weiterer Prüfer
+  hat ihre Funde gegengeprüft. Alle bestätigten Lücken sind behoben, siehe unten.
+
+| # | Forderung aus dem Prüfbericht | Korrektur | Gegenprobe | Alter Stand |
 |---|---|---|---|---|
-| 1 | 🔴 `DENKGUT_AUSGABE=.` löscht das ganze Projekt | Nachstellung: Kopie war danach leer | Aufbau löscht nur Ordner, die leer sind, die Marke `.denkgut-erzeugt` tragen oder nur bekannte Erzeugnisse enthalten. Nie gelöscht werden Wurzel, Benutzerordner, Projekt, Arbeitsverzeichnis, ein Vorfahr davon oder ein symbolischer Link. Die Prüfung läuft, bevor irgendetwas gelöscht wird. | Prüffunktion lehnt `/`, Benutzerordner, Projekt und Elternordner ab, ohne zu löschen. Der echte Aufbau mit `.` und `daten` endet mit Fehler, das Projekt bleibt unversehrt. Ordner außerhalb der Kopie bekommt der Test nie. |
-| 2 | 🔴 Cloudflare-Upload fragt die lokale Simulation | Code und Anleitung: `DENKGUT_SPERRSTAND` war nicht gesetzt, Upload las `.sim` | Für das Ziel Cloudflare und für jede echte Adresse gilt nur noch der Sperrstand bei Cloudflare; jede andere Quelle wird abgelehnt. Fehlen Zone oder Lesetoken, wird nicht gebaut. Hochgeladen wird nur ein Stand, der mit dem Cloudflare-Sperrstand gebaut wurde. | Nachgebildete Cloudflare-API: Eine Gesamtsperre dort stoppt den Upload, obwohl die Simulation leer ist. Eine ausdrücklich gesetzte Simulationsquelle wird abgelehnt. Ein lokal gebauter Stand wird nicht hochgeladen. |
-| 3 | 🟠 Manuelle Sperre wird beim nächsten Aufbau übersehen | Code: Regeln ohne Denkgut-Beschreibung wurden still übergangen; das Notfallblatt nannte die Beschreibung nur für die Gesamtsperre | Eine aktive Regel, die nicht eindeutig lesbar ist, stoppt den Aufbau. Das gilt für Regeln ohne Denkgut-Beschreibung, mit anderer Aktion als „block“ und für gezielte Regeln ohne Fassung. Bekannte fremde Regeln trägt man in `DENKGUT_FREMDE_REGELN` ein. Eine vertippte Fassung sperrt trotzdem, weil der Aufbau den Adressbereich aus dem Ausdruck liest. Das Notfallblatt nennt je Fassung die fertige Beschreibung. | Vier Arten unklarer Regeln stoppen. Eine vertippte Fassung sperrt Fassung 1 und das Dossier trotzdem. Die Beschreibung aus dem Notfallblatt wird vom Aufbau richtig gelesen. |
-| 4 | 🔴 Nach dem Entsperren kommt alter Text aus dem Cache | Nachstellung: 200 aus dem Cache, alter Text | Simulation: Der Zwischenspeicher gilt je Bereitstellung. `entsperren` verweigert, solange die aktive Bereitstellung noch Dateien im gesperrten Bereich hat; `--wieder-veroeffentlichen` macht das zu einer bewussten Entscheidung. Danach ist der Cache-Purge eine Pflichtanweisung. Anleitung und Notfallblatt geben die Reihenfolge vor: bereinigt neu bauen, hochladen, prüfen, entsperren, Cache leeren, alte Adresse prüfen. | Sperren, Entsperren-Versuch wird verweigert, bereinigt hochladen, entsperren. Artikel, PDF und Dossier liefern danach 404 ohne alten Text. |
-| 5 | 🔴 79 Serverfehler, trotzdem „bestanden“ | Nachstellung: 65 Adressen mit 500, offen = 0 | Bei erwarteter Sperre zählt nur eine 403 ohne Kontrolltext. 5xx, 404, Weiterleitungen und Anmeldung zählen als Fehlschlag. Ohne geprüfte Adressen gibt es keinen Nachweis. Ein unlesbares PDF bricht die Prüfung nicht mehr ab. | Nachgebildeter Rand mit 500, 503, 404, 302 und 200: alle als Fehlschlag gezählt; nur 403 besteht. Ohne Positivkontrolle gibt es keinen Nachweis. |
-| 6 | 🟠 Veränderte Standdatei wird akzeptiert | Nachstellung: Upload „bestätigt“ | Die Standdatei muss vor dem Upload genau den freigegebenen Digest tragen, lokal und in der Cloudflare-Kopie. Beim Zustand zählt nicht mehr der Inhalt der Standdatei, sondern der Digest der tatsächlich ausgelieferten Dateien. | Eine manipulierte Standdatei stoppt den Upload, und nichts wird übertragen. Eine am Ziel veränderte Standdatei zeigt „abweichend“. |
+| 1 | Leere, übergeordnete und fremde Ziele ablehnen. Nur selbst verwaltete Ausgaben ersetzen. Die neue Ausgabe vollständig auf dem Ziellaufwerk vorbereiten und bei Fehler die letzte geprüfte behalten. | `DENKGUT_AUSGABE=""` bricht ab. Wurzel, Benutzerordner, Projekt, Arbeitsverzeichnis, ihre Vorfahren, symbolische Links und Einhängepunkte werden abgelehnt. Ersetzt wird nur ein leerer Ordner, ein Ordner mit Marke `.denkgut-erzeugt` oder eine Ausgabe der Vorversion mit Denkgut-Dateiliste. Die neue Ausgabe entsteht in `.<name>.neu-<pid>` neben dem Ziel, wird dort geprüft und erst dann getauscht. Reste eines Abbruchs werden beim nächsten Lauf aufgeräumt. Fehlt das Ziel nach einem unterbrochenen Tausch, wird die letzte geprüfte Ausgabe wiederhergestellt. | `.`, `daten`, leere Variable, Testordner mit fremder Markierungsdatei, Ordner mit `site`/`kontrolle` ohne Dateiliste: alle Abbruch, nichts gelöscht. Fehler beim Schreiben: alte Ausgabe unverändert, keine Reste. Unterbrochener Tausch: wiederhergestellt. Anderes Laufwerk (`/dev/shm`): funktioniert. | Projekt gelöscht, Prüffunktion fehlt |
+| 2 | Freigabe und Upload für Cloudflare nur mit einem Aufbau aus dem echten Sperrstand. Den externen Sperrstand verbindlich neu lesen. Bei unklarer Antwort abbrechen. Anleitung für Aufbau und Sperren angleichen. | `bestaetigen --ziel cloudflare` verlangt einen Aufbau aus dem Cloudflare-Sperrstand und denselben Testhost. `hochladen` liest den Sperrstand bei Cloudflare neu. Als „keine Sperren“ gilt nur eine eindeutige Antwort: 2xx, `success:true`, Regelsatz-ID und Regelliste, oder die bekannte 404 „could not find entrypoint ruleset“. Alles andere bricht ab. `sperren` und `entsperren` schreiben für echte Hosts nie still in die Simulation. | Nachgebildete API: Gesamtsperre stoppt den Upload, `wrangler` wird nicht aufgerufen. Sechs unklare Antworten (200 mit `success:false`, `{}`, kein JSON, Regeln keine Liste, 404 mit URL-Echo, 403) stoppen den Aufbau. Ein lokal gebauter Stand wird nicht freigegeben. `sperren --gesamt` für den echten Host geht an die API, die Simulation bleibt leer. | Upload las die Simulation |
+| 3 | Notfallblatt mit Regelbeschreibung je Fassung. Den Weg Notfallblatt → Dashboard-Regel → nächster Aufbau prüfen; Artikel und gebundenes Dossier müssen fehlen. | Das Notfallblatt nennt je Fassung die fertige Beschreibung. Unklare Regeln stoppen den Aufbau. Neu: Jede gezielte Regel wird gegen das Verzeichnis geprüft. Sie muss eine bekannte Fassung nennen, den richtigen Host treffen und alle Sperrpfade der Fassung abdecken. Sonst stoppen Aufbau und Upload. | Regel aus dem Notfallblatt in der nachgebildeten API, dann Aufbau: f1 und Dossier fehlen, der Kontrollsatz steht nirgends. Eine Regel, die nach der Freigabe gesetzt wurde, stoppt den Upload. Vertippte Fassung, Host oder Pfad, ein Ausdruck von f2 und eine gezielte Beschreibung mit Gesamtausdruck: Aufbau stoppt. | Regel übersehen bzw. Aufbau aus Simulation |
+| 4 | Die alte Fassung gesperrt lassen und die bereinigte unter eigener Adresse veröffentlichen. Nach der Freigabe nur den neuen Kontrolltext annehmen. Das Rückrollen prüfen. | Fassungen sind unveränderlich. Das Adressbuch speichert je Fassung einen Inhalts-Fingerabdruck und je Adresse den Eigentümer. Ein geänderter Text unter einer vergebenen Adresse stoppt den Aufbau. Bereinigt wird als neue Fassung mit neuer Nummer und Adresse. `entsperren` verweigert, solange aktive oder ältere Bereitstellungen Dateien im gesperrten Bereich enthalten, und empfiehlt die neue Fassung. Der Cache der Simulation gilt je Bereitstellung. | Abnahme F: geänderter Text von f2 und neue Kennung unter derselben Adresse stoppen. Fassung f3 mit Kontrollsatz Gamma ist lesbar, Alpha steht nirgends, f1 und Dossier bleiben 403, auch nach dem Rückrollen auf den Stand vor der Bereinigung. Entsperren ohne Schalter wird verweigert. Die Folge aus dem Prüfbericht im Simulator liefert nie den alten Text. | alter Text aus dem Cache |
+| 5 | Lesbarkeit und Kontrolltext vorher belegen. Nachher eindeutige Sperre, kein alter Text, f2 lesbar. Fehler, Weiterleitungen und bloße Anmeldung sind kein Erfolg. Varianten getrennt von vorher lesbaren Dateien bewerten. | `pruefen:extern` hat zwei Schritte. `--offen` schreibt einen Vorher-Nachweis nur, wenn alle Dateien 200 liefern und der Kontrolltext in einer Datei belegt ist. Der zweite Schritt verlangt den Nachweis, eine 403 ohne Kontrolltext für jede Datei und Variante und eine lesbare Vergleichsfassung mit ihrem Text. Geteilte Seiten dürfen lesbar sein, aber nie den alten Text zeigen. `--ohne-vorher` geht nur mit Kontrolltext. | Befehlszeile gegen einen nachgebildeten Rand: 403 überall vorher → Exit 1, kein Nachweis. Kontrolltext nur in einer Variante → Exit 1. 503 nachher → Exit 1. Alles 403 einschließlich f2 → Exit 1. Anmeldeweiterleitung → Exit 1. 403 mit altem Text → Exit 1. Startseite mit altem Text → Exit 1. Vergleich ohne Text → Exit 1. Nur der eindeutige Fall → Exit 0. | 79 × 503 und 79 × 403 → Exit 0 |
+| 6 | Standdatei exakt mit festem Zeilenende prüfen. Keine Bestätigung für ein abweichendes Ziel. Gegenproben für fehlende und veränderte Standdatei. | Vor dem Upload muss die Standdatei genau `<Digest>\n` sein. Am Ziel wird genauso exakt verglichen. Bei Cloudflare ruft die Nachprüfung jede Datei außerhalb aktiver Sperren ab und vergleicht ihre Prüfsumme. `zustand` meldet jede Abweichung mit Exit 2. Der nächste Upload stoppt, bis sie mit `--abweichung-geklaert` bewusst übergangen wird. Unter Gesamtsperre liefert die Simulation nur eine gültige Standdatei aus. | Veränderte oder fehlende Standdatei vor dem Upload: Stopp, nichts übertragen. Am Ziel angehängtes Zeichen, fehlende Datei und vier Leerraumvarianten: Exit 2. Upload danach stoppt. Cloudflare-Zustand gegen einen lokalen Server: Leerraumvarianten und eine abweichende Datei gelten als abweichend. | Upload „bestätigt“ |
 
-Die Architektur bleibt unverändert.
-Das Urteil bleibt ebenfalls: Die gezielte Sperre ist lokal nachgewiesen, die Wirkung beim Anbieter ist extern offen.
-Der Cloudflare-Lesepfad (Befunde 2 und 3) ist jetzt gegen eine nachgebildete API getestet, aber nicht gegen
-Cloudflare selbst.
+### Lücken aus der unabhängigen Gegenprüfung (behoben)
+
+- **1**: Nach einem Abbruch durch ein Signal blieben Vorbereitungsordner liegen, und sie fehlten in `.gitignore`. Wurde der Prozess zwischen den beiden Umbenennungen beendet, fehlte die Ausgabe, und nichts stellte sie wieder her. Ein Einhängepunkt als Ziel hätte die Vorbereitung auf ein anderes Laufwerk gelegt.
+- **2**: Unklare API-Antworten wurden zu „keine Sperren“. `sperren` schrieb mit der dokumentierten Umgebung still in die Simulation. Die Freigabe verlangte keinen Aufbau aus dem Cloudflare-Sperrstand.
+- **3**: Tippfehler in Ausdrücken, unbekannte Fassungen und eine gezielte Beschreibung mit Gesamtausdruck blieben unentdeckt.
+- **4**: Eine neue Kennung mit derselben Adresse wurde nicht erkannt; der Eigentümer je Adresse fehlte. Der Fingerabdruck deckte die Werkfelder nicht ab.
+- **5**: Geteilte Seiten wurden nicht auf alten Text geprüft. `--vergleich` nahm jede 200 an. Ein Kontrolltext in einer Variante galt als belegt. `--ohne-vorher` ohne Kontrolltext ließ eine 403 mit altem Text bestehen.
+- **6**: Der Vergleich am Ziel schnitt Leerraum ab. Der Cloudflare-Zustand verließ sich auf die Standdatei und sechs Stichproben. Eine erkannte Abweichung hielt den nächsten Upload nicht auf.
+
+Die Architektur bleibt unverändert. Das Urteil bleibt ebenfalls: Die gezielte Sperre ist lokal nachgewiesen, die
+Wirkung beim Anbieter ist extern offen. Der Cloudflare-Lesepfad ist gegen eine nachgebildete API getestet,
+nicht gegen Cloudflare selbst.
 
 ## Restrisiken
 
@@ -167,8 +182,8 @@ Cloudflare selbst.
    - wie lange eine Regel braucht, bis sie wirkt;
    - wie sich die API bei einem fehlenden Einstiegsregelsatz verhält.
 
-   Die Cloudflare-Pfade in `sperren` und `ziel` sind ungetestet. Das Lesen des Sperrstands und der Abbruch
-   des Uploads sind gegen eine nachgebildete API getestet.
+   Gegen eine nachgebildete API getestet sind: Lesen des Sperrstands, Abbruch bei unklaren Antworten, `sperren --gesamt`,
+   Regelprüfung und der Cloudflare-Zustand. Ungetestet sind der echte Upload mit `wrangler` und Cloudflare selbst.
 2. **Keine reine Sperrrolle**: Die Vertretung könnte auch Regeln löschen (siehe Rollen).
 3. **wrangler** wird zur Laufzeit über `npx` geladen, also mit fester Version, aber außerhalb der Lockfile. Seine
    Abhängigkeiten laufen mit den Upload-Zugängen. Vor dem Echtbetrieb sollte es als fest gepinnte devDependency eingebunden werden.
@@ -191,6 +206,15 @@ Cloudflare selbst.
 9. **Fremde Regeln in der Zone**: Jede aktive Regel ohne Denkgut-Beschreibung stoppt den Aufbau, bis sie in
    `DENKGUT_FREMDE_REGELN` eingetragen ist. Diese Liste ist bewusst eine Ausnahme und muss gepflegt werden.
 10. Die **PDF-Lesezeichen** wiederholen teils die erste Überschrift einer Seite. Das ist ein kosmetischer Fehler und noch offen.
+11. **Feed nach der Bereinigung**: Der Feed bleibt gesperrt, solange die gezielte Sperre der alten Fassung besteht,
+    weil er Textauszüge aller Fassungen enthält. Ein eigener Feed je Fassung ist in A0 offen.
+12. **Standdatei bei Cloudflare**: Unter der Gesamtsperre nimmt die Regel die Standdatei nur nach dem Pfad aus. Ob sie
+    nur einen Digest enthält, prüft allein die Simulation; echt sichern das `bauen` und `hochladen`.
+    `zustand --ziel cloudflare` liest nur die Standdatei; die volle Prüfung der Dateien macht `hochladen`.
+13. **Regeln nach einer Adressänderung**: Weil jede gezielte Regel alle Sperrpfade ihrer Fassung abdecken muss,
+    stoppt der Aufbau nach einem Slug-Wechsel, bis die Regel mit dem Ausdruck aus dem neuen Notfallblatt ersetzt ist.
+14. **Adressbuch fehlt**: Ohne eingechecktes Adressbuch baut `bauen` nach einem früheren Aufbau nur mit
+    `DENKGUT_ADRESSBUCH_NEU=1`. Damit gehen Fingerabdrücke und frühere Adressen verloren; der Schalter ist nur für einen echten Neubeginn gedacht.
 
 ## Kosten
 
@@ -201,7 +225,11 @@ Cloudflare selbst.
 
 ## Nachweise
 
-- `npm test`: 58 Tests, 58 bestanden. Enthalten sind Paket, Adressen, Ausgabe mit Gegenbeweisen, Abnahme A–F mit D2,
-  Oberfläche (Desktop und schmal, nur Tastatur, Kontrast) und die sieben Gegenproben zur externen Prüfung.
+- `npm test`: 66 Tests, 66 bestanden. Enthalten sind Paket, Adressen, Ausgabe mit Gegenbeweisen, Abnahme A–F mit D2
+  und der Bereinigung als Fassung f3, Oberfläche (Desktop und schmal, nur Tastatur, Kontrast) und die 15 Gegenproben
+  zur externen Prüfung (`tests/korrekturen.test.ts`).
+- Dieselben 15 Gegenproben gegen den alten Stand 8ae85e7 (inhaltsgleich mit e06509d): 15 fehlgeschlagen, jeweils an der
+  Zusicherung zum gemeldeten Fehler. Beispiele: Befund 1 „Nichts gelöscht“ fehlt, Befund 4 liefert „ALTER TEXT“ statt des
+  bereinigten, Befund 5 zählt 500er nicht als Fehlschlag, Befund 6 lädt mit manipulierter Standdatei hoch.
 - `npm run typen` (`astro check`): 0 Fehler, 0 Warnungen, 0 Hinweise.
 - Demo-Pfad und Bedienung: [`README.md`](../README.md). Entscheidungen: [`ENTSCHEIDUNGEN.md`](ENTSCHEIDUNGEN.md).

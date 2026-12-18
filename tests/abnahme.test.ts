@@ -3,10 +3,13 @@
 // Diese Tests ersetzen keinen Nachweis bei Cloudflare.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, renameSync, cpSync, existsSync } from 'node:fs';
+import { readFileSync, renameSync, cpSync, existsSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { arbeitskopie, skript, PROJEKT, KONTROLLE_ALPHA, KONTROLLE_BETA, F1, F2, DOSSIER } from './hilfen.ts';
+
+const F3 = 'werk-standmitteilung-f3';
+const KONTROLLE_GAMMA = 'Kontrollsatz Gamma: Die erfundene Testbrücke trägt elf grüne Laternen.';
 import { starteRand } from '../scripts/lib/rand.ts';
 import { ladeSperrstandDatei } from '../src/lib/sperrstand.ts';
 import { pruefeSperrwirkung } from '../scripts/lib/sperrwirkung.ts';
@@ -18,6 +21,7 @@ const AUTH = { 'cf-access-jwt-assertion': TOKEN };
 const F1P = '/publikationen/standmitteilung-test/f1/';
 const F2P = '/publikationen/standmitteilung-test/f2/';
 const DP = '/dossiers/vorsorge-test/f1/';
+const F3P = '/publikationen/standmitteilung-test/f3/';
 
 test('Abnahme A–F (lokale Simulation)', { timeout: 900_000 }, async (t) => {
   const w = arbeitskopie('abnahme');
@@ -89,7 +93,9 @@ test('Abnahme A–F (lokale Simulation)', { timeout: 900_000 }, async (t) => {
       assert.equal(r.offen, 0, r.zeilen.filter((z) => z.bewertung !== 'gesperrt').map((z) => `${z.status} ${z.url}`).join('\n'));
       assert.equal(r.mitInhalt, 0);
       assert.ok(r.zeilen.length > 25);
-      assert.ok(r.zeilen.every((z) => z.quelle.startsWith('sperre:')), 'Sperre greift vor dem Zwischenspeicher');
+      // Geteilte Seiten (Start, Listen) bleiben bei „gezielt“ lesbar; sie dürfen nur keinen Kontrollsatz zeigen (mitInhalt = 0).
+      assert.ok(r.zeilen.some((z) => z.art === 'geteilt'), 'geteilte Seiten mitgeprüft');
+      assert.ok(r.zeilen.filter((z) => z.art !== 'geteilt').every((z) => z.quelle.startsWith('sperre:')), 'Sperre greift vor dem Zwischenspeicher');
       // Fassung 2 bleibt lesbar
       const f2 = await hole(F2P);
       assert.equal(f2.status, 200);
@@ -175,6 +181,9 @@ test('Abnahme A–F (lokale Simulation)', { timeout: 900_000 }, async (t) => {
     });
 
     await t.test('F · Notfall: Gesamtsperre und kontrollierte Wiederherstellung', async () => {
+      // Erste Bereitstellung (Fall A): enthält Fassung 1 mit dem alten Text
+      const vAltF = readdirSync(join(w, '.sim/ziel/versionen')).sort()[0];
+      assert.ok(enthaelt(readFileSync(join(w, '.sim/ziel/versionen', vAltF, F1P, 'index.html'), 'utf8'), KONTROLLE_ALPHA), 'Vorbedingung: alte Bereitstellung enthält den alten Text');
       ok('sperren', ['--gesamt', '--grund', 'Abnahmetest F']);
       for (const p of ['/', F2P, F2P + 'standmitteilung-test-f2.pdf', '/suche/', '/schriften/FiraSans-Regular.woff2', '/404.html', '/gibt-es-nicht']) {
         assert.equal((await hole(p)).status, 403, p);
@@ -189,26 +198,79 @@ test('Abnahme A–F (lokale Simulation)', { timeout: 900_000 }, async (t) => {
       assert.match(ok('entsperren', ['--sperre', gesamt.id, '--freigabe', 'Testbetreiberin, Abnahme F']), new RegExp(`Weiter aktiv: ${gezielt.id}`));
       assert.equal((await hole(F2P)).status, 200);
       assert.equal((await hole(F1P)).status, 403, 'frühere gezielte Sperre bleibt erhalten');
-      // Fassung 1 kommt erst nach ausdrücklicher Freigabe zurück
+      // Bereinigung: Die alte Fassung bleibt gesperrt. Die bereinigte Folgefassung bekommt eine
+      // eigene Kennung und Adresse; unter der alten Adresse kann nie ein anderer Text erscheinen.
       assert.match(ok('bauen'), new RegExp(`nicht veröffentlicht: ${F1}`));
-      ok('entsperren', ['--sperre', gezielt.id, '--freigabe', 'Testbetreiberin, bereinigt']);
+      const pp = join(w, 'daten/beispiel/paket.json');
+      const paketText = readFileSync(pp, 'utf8');
+      const paket = JSON.parse(paketText);
+      // a) Dieselbe Fassung mit anderem Text wird nicht gebaut (Fassungen sind unveränderlich)
+      const f2 = paket.werke[0].fassungen.find((f: { id: string }) => f.id === F2);
+      const beta = (x: { abschnitte: { bloecke: { absatz?: { segmente: { text: string }[] } }[] }[] }) => x.abschnitte.flatMap((a) => a.bloecke).find((b) => b.absatz?.segmente.some((sg) => sg.text === KONTROLLE_BETA))!.absatz!.segmente.find((sg) => sg.text === KONTROLLE_BETA)!;
+      beta(f2).text = KONTROLLE_GAMMA;
+      writeFileSync(pp, JSON.stringify(paket, null, 2) + '\n');
+      const still = skript(w, 'bauen');
+      assert.equal(still.status, 1, still.ausgabe);
+      assert.match(still.ausgabe, /unveränderlich/);
+      // a2) Neue Kennung unter derselben Adresse (gleiche Nummer) mit anderem Text: ebenso abgelehnt
+      const umbenannt = JSON.parse(paketText);
+      const f2u = umbenannt.werke[0].fassungen.find((f: { id: string }) => f.id === F2);
+      f2u.id = F2 + '-neu';
+      beta(f2u).text = KONTROLLE_GAMMA;
+      writeFileSync(pp, JSON.stringify(umbenannt, null, 2) + '\n');
+      const gleicheAdresse = skript(w, 'bauen');
+      assert.equal(gleicheAdresse.status, 1, gleicheAdresse.ausgabe);
+      assert.match(gleicheAdresse.ausgabe, /gehört bereits/);
+      // b) Bereinigte Folgefassung f3 mit neuem Kontrolltext unter eigener Adresse
+      const f3 = JSON.parse(paketText).werke[0].fassungen.find((f: { id: string }) => f.id === F2);
+      Object.assign(f3, { id: F3, nummer: 3, datum: '2026-07-15', aenderung: { gegenueber: F2, erlaeuterung: 'Fassung 3 ersetzt einen Kontrollsatz durch den Kontrollsatz Gamma.' } });
+      beta(f3).text = KONTROLLE_GAMMA;
+      const neuesPaket = JSON.parse(paketText);
+      neuesPaket.werke[0].fassungen.push(f3);
+      writeFileSync(pp, JSON.stringify(neuesPaket, null, 2) + '\n');
       const bau = ok('bauen');
-      assert.doesNotMatch(bau, /nicht veröffentlicht/);
+      assert.match(bau, new RegExp(`neue Adresse: ${F3} → ${F3P}`));
+      assert.match(bau, new RegExp(`nicht veröffentlicht: ${F1}`), 'alte Fassung bleibt gesperrt');
       ok('bestaetigen', ['--ziel', 'lokal', '--ja']);
       ok('hochladen', ['--ziel', 'lokal']);
-      const wieder = await hole(F1P);
-      assert.equal(wieder.status, 200);
-      assert.ok(enthaelt(wieder.text, KONTROLLE_ALPHA));
+      // c) Nach Freigabe nur der neue Kontrolltext; der alte Text kommt nirgends vor
+      const verzNeu = JSON.parse(readFileSync(join(w, 'ausgabe/kontrolle/verzeichnis.json'), 'utf8'));
+      const listeNeu = (JSON.parse(readFileSync(join(w, 'ausgabe/kontrolle/dateiliste.json'), 'utf8')) as Dateiliste).dateien.map((d) => d.pfad);
+      const frei = await pruefeSperrwirkung({ basis: rand.url, headers: AUTH, verzeichnis: verzNeu, dateien: listeNeu, fassung: F3, kontrolltexte: [KONTROLLE_GAMMA], erwartetGesperrt: false, verboteneTexte: [KONTROLLE_ALPHA] });
+      assert.ok(frei.bestanden, frei.fehlschlaege.join('\n'));
+      for (const p of ['/', F3P]) assert.ok(!enthaelt((await hole(p)).text, KONTROLLE_ALPHA), p);
+      // Der Feed bleibt gesperrt, solange die Sperre der alten Fassung besteht (in A0 offen, siehe Bericht).
+      assert.equal((await hole('/feed.xml')).status, 403);
+      assert.equal((await hole(F1P)).status, 403, 'alte Adresse bleibt gesperrt');
+      assert.equal((await hole(DP)).status, 403, 'gebundenes Dossier bleibt gesperrt');
+      // d) Rückfall auf eine ältere Bereitstellung mit dem alten Text: weiter gesperrt
+      const vNeu = JSON.parse(readFileSync(join(w, '.sim/ziel/aktiv.json'), 'utf8')).version as string;
+      ok('sim', ['zurueckrollen', '--version', vAltF]);
+      for (const p of [F1P, F1P + 'standmitteilung-test-f1.pdf', DP]) {
+        const a = await hole(p);
+        assert.ok(a.status === 403 && !enthaelt(a.text, KONTROLLE_ALPHA), `${p} nach Rückrollen: ${a.status}`);
+      }
+      ok('sim', ['zurueckrollen', '--version', vNeu]);
+      // e) Die Sperre wird nicht still aufgehoben: ältere Bereitstellungen enthalten den alten Text
+      const nein = skript(w, 'entsperren', ['--sperre', gezielt.id, '--freigabe', 'Testbetreiberin']);
+      assert.equal(nein.status, 1, nein.ausgabe);
+      assert.match(nein.ausgabe, /Ältere Bereitstellungen/);
+      assert.match(nein.ausgabe, /neue Fassung mit eigener Adresse/);
       const s2 = ladeSperrstandDatei(join(w, '.sim/extern/sperrstand.json'));
       assert.equal(s2.sperren.length, 2, 'aufgehobene Sperren bleiben mit Vermerk erhalten');
-      assert.ok(s2.sperren.every((s) => s.aufgehoben?.freigabe));
+      assert.ok(s2.sperren.find((x) => x.id === gesamt.id)!.aufgehoben?.freigabe);
+      assert.ok(!s2.sperren.find((x) => x.id === gezielt.id)!.aufgehoben, 'alte Sperre bleibt bestehen');
     });
 
     await t.test('D2 · Rückrollen auf einen Stand mit früheren Adressen (Slug geändert)', async () => {
-      const vAlt = JSON.parse(readFileSync(join(w, '.sim/ziel/aktiv.json'), 'utf8')).version as string;
-      const listeAlt = JSON.parse(readFileSync(join(w, 'ausgabe/kontrolle/dateiliste.json'), 'utf8')) as Dateiliste;
+      // Irrtümliche Sperre: genau derselbe Inhalt soll wieder erscheinen – nur ausdrücklich.
+      const irrtum = ladeSperrstandDatei(join(w, '.sim/extern/sperrstand.json')).sperren.find((x) => x.art === 'gezielt' && !x.aufgehoben)!;
+      assert.match(ok('entsperren', ['--sperre', irrtum.id, '--freigabe', 'Testbetreiberin, Sperre war irrtümlich', '--wieder-veroeffentlichen']), /Purge Everything/);
       // Dossier-Slug ändern, neu bauen und hochladen
       const pp = join(w, 'daten/beispiel/paket.json');
+      ok('bauen'); ok('bestaetigen', ['--ziel', 'lokal', '--ja']); ok('hochladen', ['--ziel', 'lokal']);
+      const vAlt = JSON.parse(readFileSync(join(w, '.sim/ziel/aktiv.json'), 'utf8')).version as string;
+      const listeAlt = JSON.parse(readFileSync(join(w, 'ausgabe/kontrolle/dateiliste.json'), 'utf8')) as Dateiliste;
       const paket = JSON.parse(readFileSync(pp, 'utf8'));
       paket.sammlungen[0].slug = 'vorsorge-neu';
       (await import('node:fs')).writeFileSync(pp, JSON.stringify(paket, null, 2) + '\n');

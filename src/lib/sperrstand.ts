@@ -35,6 +35,32 @@ export function quelleFuerZiel(ziel: 'lokal' | 'cloudflare', host: string): stri
   return quelleAusUmgebung();
 }
 
+/**
+ * Host, auf den sich ein Sperrbefehl bezieht: ausdrücklich genannt, aus dem Verzeichnis
+ * oder aus der Basisadresse des Aufbaus. Leer, wenn keiner bekannt ist.
+ */
+export function bekannterHost(verzeichnisHost = ''): string {
+  if (process.env.DENKGUT_TEST_HOST) return process.env.DENKGUT_TEST_HOST;
+  if (verzeichnisHost) return verzeichnisHost;
+  try { return process.env.DENKGUT_BASIS_URL ? new URL(process.env.DENKGUT_BASIS_URL).host : ''; } catch { return ''; }
+}
+
+/**
+ * Quelle für Befehle, die den Sperrstand ändern (sperren, entsperren). Sobald ein echter Host
+ * oder Cloudflare-Zugangsdaten im Spiel sind, gilt nur Cloudflare – nie still die Simulation.
+ */
+export function quelleFuerSperrbefehl(host: string): string {
+  const echt = (host && !istSimulationshost(host)) || !!process.env.CF_ZONE_ID;
+  if (echt) {
+    const gesetzt = process.env.DENKGUT_SPERRSTAND;
+    if (gesetzt !== undefined && gesetzt !== 'cloudflare') {
+      throw new Error(`Für ${host || 'eine Cloudflare-Zone'} gilt nur der Sperrstand bei Cloudflare; DENKGUT_SPERRSTAND=${gesetzt} ist hier unzulässig. Sonst stünde die Sperre nur in der Simulation.`);
+    }
+    return 'cloudflare';
+  }
+  return quelleAusUmgebung();
+}
+
 export function pruefeSperrstand(s: unknown): Sperrstand {
   const x = s as Sperrstand;
   if (!x || x.format !== SPERRFORMAT || !Array.isArray(x.sperren)) {
@@ -95,15 +121,34 @@ export async function ladeSperrstandCloudflare(): Promise<Sperrstand> {
   if (!zone || !token) throw new Error('CF_ZONE_ID und ein lesendes API-Token fehlen. Ohne Sperrstand wird nichts gebaut.');
   const url = `${cfApi()}/zones/${zone}/rulesets/phases/http_request_firewall_custom/entrypoint`;
   const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  // Noch kein Einstiegsregelsatz → keine Regeln. Nur bei genau dieser Fehlermeldung (extern offen).
-  if (r.status === 404) {
-    const t = await r.text();
-    if (/entrypoint/i.test(t)) return pruefeSperrstand({ format: SPERRFORMAT, sperren: [] });
-    throw new Error(`Cloudflare antwortet mit 404 (${t.slice(0, 120)}). Ohne Sperrstand wird nichts gebaut.`);
+  return sperrstandAusAntwort(r.status, await r.text());
+}
+
+/**
+ * Fehlender Einstiegsregelsatz (frische Zone): nur bei genau dieser Fehlermeldung der API,
+ * nicht bei einem Echo der angefragten Adresse (z. B. falsche Zonenkennung). Extern offen.
+ */
+export function istFehlenderEinstieg(status: number, text: string): boolean {
+  if (status !== 404) return false;
+  try {
+    const b = JSON.parse(text) as { success?: boolean; errors?: { message?: string }[] };
+    return b.success === false && (b.errors ?? []).some((e) => /could not find entrypoint ruleset/i.test(String(e?.message ?? '')));
+  } catch {
+    return false;
   }
-  if (!r.ok) throw new Error(`Cloudflare antwortet mit ${r.status}. Ohne Sperrstand wird nichts gebaut.`);
-  const body = (await r.json()) as { result?: { rules?: CfRegel[] } };
-  return sperrstandAusRegeln(body.result?.rules ?? []);
+}
+
+/** Wertet die Antwort der Regel-API fehlersicher aus: Nur eine eindeutige Erfolgsmeldung zählt. */
+export function sperrstandAusAntwort(status: number, text: string): Sperrstand {
+  if (istFehlenderEinstieg(status, text)) return pruefeSperrstand({ format: SPERRFORMAT, sperren: [] });
+  if (status < 200 || status >= 300) throw new Error(`Cloudflare antwortet mit ${status} (${text.slice(0, 160)}). Ohne Sperrstand wird nichts gebaut.`);
+  let body: { success?: boolean; result?: { id?: unknown; rules?: unknown } };
+  try { body = JSON.parse(text); } catch { throw new Error('Cloudflare-Antwort ist kein lesbares JSON. Ohne Sperrstand wird nichts gebaut.'); }
+  if (body?.success !== true || !body.result || typeof body.result.id !== 'string') {
+    throw new Error('Cloudflare-Antwort ist nicht eindeutig (success oder Regelsatz fehlt). Ohne Sperrstand wird nichts gebaut.');
+  }
+  if (body.result.rules !== undefined && !Array.isArray(body.result.rules)) throw new Error('Cloudflare-Antwort: Regeln sind keine Liste. Ohne Sperrstand wird nichts gebaut.');
+  return sperrstandAusRegeln((body.result.rules ?? []) as CfRegel[]);
 }
 
 export interface CfRegel { id?: string; description?: string; expression: string; enabled?: boolean; action: string }
@@ -137,7 +182,8 @@ export function sperrstandAusRegeln(regeln: CfRegel[]): Sperrstand {
     if (!fassung) { unklar.push(`${nenne}: gezielte Sperre ohne Fassung`); continue; }
     const pfade = pfadeAusAusdruck(regel.expression);
     if (pfade.length === 0) { unklar.push(`${nenne}: Ausdruck enthält keine lesbaren Pfade`); continue; }
-    sperren.push({ id, art: 'gezielt', fassung: fassung || undefined, pfade, seit: seit || 'unbekannt', grund: 'aus Cloudflare-Regel gelesen' });
+    const hosts = [...new Set([...regel.expression.matchAll(/http\.host\s+eq\s+"([^"]+)"/g)].map((m) => m[1].toLowerCase()))];
+    sperren.push({ id, art: 'gezielt', fassung: fassung || undefined, pfade, hosts, seit: seit || 'unbekannt', grund: 'aus Cloudflare-Regel gelesen' });
   }
   if (unklar.length) {
     throw new Error(

@@ -9,8 +9,8 @@
 import { createServer, type Server } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, resolve, sep } from 'node:path';
-import { anfrageGesperrt, normalisierePfad, zonenNormalisierung } from '../../src/lib/adressen.ts';
-import type { Sperrstand } from '../../src/lib/vertrag.ts';
+import { anfrageGesperrt, normalisierePfad, zonenNormalisierung, STANDPFAD } from '../../src/lib/adressen.ts';
+import { aktiveSperren, type Sperrstand } from '../../src/lib/vertrag.ts';
 
 const TYPEN: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json',
@@ -87,6 +87,14 @@ export function starteRand(o: RandOptionen, port = 0): Promise<{ server: Server;
       }
       const s = anfrageGesperrt(roh, stand.sperren);
       if (s) return senden({ status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: Buffer.from('Gesperrt.') }, `sperre:${s.id}`);
+      // Die Standdatei ist von der Gesamtsperre ausgenommen. Unter Gesamtsperre wird sie nur ausgeliefert,
+      // wenn sie genau einen Digest enthält, damit über sie nie anderer Inhalt sichtbar wird.
+      if (aktiveSperren(stand).some((x) => x.art === 'gesamt') && zonenNormalisierung(roh) === STANDPFAD) {
+        const d = datei(o.wurzel(), STANDPFAD);
+        if (!d || !/^[0-9a-f]{64}\n$/.test(readFileSync(d, 'utf8'))) {
+          return senden({ status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: Buffer.from('Gesperrt.') }, 'sperre:standdatei-unklar');
+        }
+      }
     }
     // 3. Zwischenspeicher
     // Schlüssel enthält die aktive Bereitstellung: Nach einem Wechsel (neuer Upload,

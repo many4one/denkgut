@@ -195,6 +195,8 @@ export interface Sperre {
   /** Betroffene Fassung (bei gezielter Sperre). */
   fassung?: string;
   pfade: Sperrpfad[];
+  /** Hosts, die der Regelausdruck nennt (nur bei aus Cloudflare gelesenen Sperren). */
+  hosts?: string[];
   seit: string;
   grund: string;
   aufgehoben?: { am: string; freigabe: string };

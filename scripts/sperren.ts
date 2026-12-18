@@ -5,7 +5,7 @@
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { argument, schalter, leseJson, schreibeJson, jetzt } from './lib/werkzeuge.ts';
-import { ladeSperrstandDatei, quelleAusUmgebung, REGEL_KENNUNG, cfApi } from '../src/lib/sperrstand.ts';
+import { ladeSperrstandDatei, quelleFuerSperrbefehl, bekannterHost, istFehlenderEinstieg, REGEL_KENNUNG, cfApi } from '../src/lib/sperrstand.ts';
 import { cloudflareAusdruck, cloudflareGesamtAusdruck } from '../src/lib/adressen.ts';
 import type { Sperre, Sperrpfad } from '../src/lib/vertrag.ts';
 import { SPERRFORMAT } from '../src/lib/vertrag.ts';
@@ -18,6 +18,8 @@ if (!gesamt && !fassung) { console.error('Bitte --fassung <Kennung> oder --gesam
 
 const verzeichnisPfad = resolve(argument('verzeichnis') || process.env.DENKGUT_VERZEICHNIS || 'ausgabe/kontrolle/verzeichnis.json');
 let pfade: Sperrpfad[] = [];
+// Host aus Umgebung, sonst aus dem Verzeichnis (auch für die Gesamtsperre), sonst aus der Basisadresse.
+const verzeichnisHost = existsSync(verzeichnisPfad) ? (leseJson<{ host?: string }>(verzeichnisPfad).host ?? '') : '';
 let host = process.env.DENKGUT_TEST_HOST ?? '';
 if (!gesamt) {
   if (!existsSync(verzeichnisPfad)) { console.error(`Verzeichnis ${verzeichnisPfad} fehlt. Im Notfall: Gesamtsperre (--gesamt).`); process.exit(1); }
@@ -40,13 +42,20 @@ const sperre: Sperre = {
   grund,
 };
 
-const quelle = quelleAusUmgebung();
+host = host || bekannterHost(verzeichnisHost);
+let quelle = '';
+try {
+  quelle = quelleFuerSperrbefehl(host);
+} catch (e) {
+  console.error(`ABGEBROCHEN: ${e instanceof Error ? e.message : e}`);
+  process.exit(1);
+}
 if (quelle.startsWith('datei:')) {
   const datei = quelle.slice(6);
   const stand = existsSync(datei) ? ladeSperrstandDatei(datei) : { format: SPERRFORMAT, sperren: [] };
   stand.sperren.push(sperre);
   schreibeJson(datei, stand);
-  console.log(`Sperre ${sperre.id} (${sperre.art}${fassung ? ' ' + fassung : ''}) im Sperrstand ${datei} gesetzt. ${pfade.length} Pfadregeln.`);
+  console.log(`Sperre ${sperre.id} (${sperre.art}${fassung ? ' ' + fassung : ''}) im SIMULIERTEN Sperrstand ${datei} gesetzt (Host ${host || 'Simulation'}). ${pfade.length} Pfadregeln.`);
 } else if (quelle === 'cloudflare') {
   // Nicht gegen einen echten Anbieter erprobt (extern offen).
   const zone = process.env.CF_ZONE_ID, token = process.env.CF_API_TOKEN_SPERRE;
@@ -62,14 +71,17 @@ if (quelle.startsWith('datei:')) {
     position: { index: 1 },
   };
   let antwort: Response;
-  if (r.status === 404 && /entrypoint/i.test(await r.text())) {
+  const text = await r.text();
+  if (istFehlenderEinstieg(r.status, text)) {
     // Frische Zone: Einstiegsregelsatz der Phase mit genau dieser Regel anlegen.
     const { position: _p, ...ohnePosition } = regel;
     antwort = await fetch(api, { method: 'PUT', headers: h, body: JSON.stringify({ rules: [ohnePosition] }) });
   } else if (!r.ok) {
     console.error(`Regelsatz nicht lesbar (${r.status}). Regel mit dem Ausdruck aus dem Notfallblatt im Dashboard anlegen.`); process.exit(1);
   } else {
-    const rulesetId = ((await r.json()) as { result: { id: string } }).result.id;
+    let rulesetId = '';
+    try { rulesetId = (JSON.parse(text) as { success?: boolean; result?: { id?: string } }).result?.id ?? ''; } catch { /* unten */ }
+    if (!rulesetId) { console.error('Regelsatz-Antwort nicht eindeutig. Regel mit dem Ausdruck aus dem Notfallblatt im Dashboard anlegen.'); process.exit(1); }
     // Fügt genau eine Regel hinzu; bestehende Regeln bleiben unverändert.
     antwort = await fetch(`${cfApi()}/zones/${zone}/rulesets/${rulesetId}/rules`, { method: 'POST', headers: h, body: JSON.stringify(regel) });
   }

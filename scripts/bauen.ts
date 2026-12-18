@@ -6,9 +6,9 @@ import { join, resolve, relative, dirname, sep } from 'node:path';
 import { ladePaket, paketPfad } from '../src/lib/laden.ts';
 import { pruefePaket, berichtText } from '../src/lib/pruefung.ts';
 import { ladeSperrstandCloudflare, ladeSperrstandSync, quelleFuerZiel } from '../src/lib/sperrstand.ts';
-import { erstellePlan, fassungsPraefix, fassungsPdf, sammlungsPraefix, sammlungsPdf, cloudflareAusdruck, cloudflareGesamtAusdruck, adressbuchErgaenzen, pruefeAdressbuch, leeresAdressbuch, type Adressbuch } from '../src/lib/adressen.ts';
+import { erstellePlan, fassungsPraefix, fassungsPdf, sammlungsPraefix, sammlungsPdf, cloudflareAusdruck, cloudflareGesamtAusdruck, adressbuchErgaenzen, pruefeAdressbuch, leeresAdressbuch, pruefeRegelAbdeckung, type Adressbuch } from '../src/lib/adressen.ts';
 import { aktiveSperren, type Sperrstand } from '../src/lib/vertrag.ts';
-import { fuehreAus, schreibeJson, dateiliste, starteChromium, jetzt, STANDDATEI, erneuereErzeugtenOrdner, pruefeErzeugtenOrdner } from './lib/werkzeuge.ts';
+import { fuehreAus, schreibeJson, dateiliste, starteChromium, jetzt, STANDDATEI, erneuereErzeugtenOrdner, pruefeErzeugtenOrdner, ersetzeErzeugtenOrdner, istAlteAusgabe, ausgabeOrdner, raeumeVorbereitungAuf } from './lib/werkzeuge.ts';
 import { starteRand } from './lib/rand.ts';
 import { pruefeAusgabe, pruefeDruckvorlage } from './lib/ausgabepruefung.ts';
 import { userInfo, hostname } from 'node:os';
@@ -16,14 +16,17 @@ import { kapitel } from '../src/lib/sammlung.ts';
 import { notfallblatt } from './lib/notfallblatt.ts';
 
 const ARBEIT = resolve('.denkgut');
-const AUSGABE = resolve(process.env.DENKGUT_AUSGABE ?? 'ausgabe');
+let AUSGABE = '';
 const BASIS = process.env.DENKGUT_BASIS_URL ?? 'https://denkgut-test.invalid';
 const HOST = new URL(BASIS).host;
 
 async function main() {
   // Vor allem anderen: Ausgabe- und Arbeitsordner dürfen nur erzeugte Ordner sein.
   try {
-    pruefeErzeugtenOrdner(AUSGABE, ['site', 'kontrolle']);
+    AUSGABE = ausgabeOrdner();
+    pruefeErzeugtenOrdner(AUSGABE, istAlteAusgabe);
+    for (const m of raeumeVorbereitungAuf(AUSGABE)) console.log('   ' + m);
+    pruefeErzeugtenOrdner(AUSGABE, istAlteAusgabe);
     pruefeErzeugtenOrdner(ARBEIT, ['dist', 'sperrstand-beim-aufbau.json', 'wrangler.generated.jsonc', /^upload-/]);
     if (AUSGABE === ARBEIT || AUSGABE.startsWith(ARBEIT + sep) || ARBEIT.startsWith(AUSGABE + sep)) throw new Error('Ausgabe- und Arbeitsordner dürfen sich nicht überschneiden.');
   } catch (e) {
@@ -50,13 +53,34 @@ async function main() {
   let buchAlt: Adressbuch;
   if (existsSync(buchPfad)) buchAlt = pruefeAdressbuch(JSON.parse(readFileSync(buchPfad, 'utf8')));
   else if (fest) { console.error(`Adressbuch ${relative(process.cwd(), buchPfad)} fehlt. In CI wird es nicht neu angelegt.`); process.exit(1); }
+  else if ((existsSync(join(AUSGABE, 'kontrolle')) || existsSync(resolve('.protokoll'))) && process.env.DENKGUT_ADRESSBUCH_NEU !== '1') {
+    // Ein fehlendes Adressbuch nach früheren Aufbauten hieße: alle Fingerabdrücke und früheren Adressen vergessen.
+    console.error(`Adressbuch ${relative(process.cwd(), buchPfad)} fehlt, obwohl schon gebaut wurde. Aus Git wiederherstellen; nur bewusst mit DENKGUT_ADRESSBUCH_NEU=1 neu anlegen.`);
+    process.exit(1);
+  }
   else buchAlt = leeresAdressbuch();
-  const { buch, neu } = adressbuchErgaenzen(buchAlt, paket);
+  const { buch, neu, veraendert } = adressbuchErgaenzen(buchAlt, paket);
+  if (veraendert.length) {
+    // Unter einer vergebenen Adresse darf nie ein anderer Text erscheinen (alte Bereitstellungen,
+    // Zwischenspeicher und Kopien würden sonst zwei Inhalte unter derselben Adresse führen).
+    console.error(`Inhalt bereits vergebener Fassungen verändert: ${veraendert.join(', ')}.`);
+    console.error('Fassungen sind unveränderlich. Eine bereinigte Fassung als neue Fassung (neue Kennung und Nummer, eigene Adresse) anlegen; die alte bleibt gesperrt.');
+    process.exit(1);
+  }
   if (neu.length) {
     for (const n of neu) console.log(`   neue Adresse: ${n}`);
     if (fest) { console.error('Neue Adressen sind nicht im eingecheckten Adressbuch. Erst lokal bauen und adressbuch.json einchecken.'); process.exit(1); }
   }
   const plan = erstellePlan(paket, sperrstand, buch);
+  if (quelle === 'cloudflare') {
+    const probleme = pruefeRegelAbdeckung(sperrstand, plan.verzeichnis, HOST);
+    if (probleme.length) {
+      for (const p of probleme) console.error('  - ' + p);
+      console.error('Regeln bei Cloudflare passen nicht zum Verzeichnis: Am Rand wirkt die Sperre möglicherweise nicht vollständig. Aufbau gestoppt.');
+      console.error('Regel mit Ausdruck und Beschreibung aus dem aktuellen Notfallblatt neu anlegen, die alte deaktivieren (nicht löschen). Im Zweifel Gesamtsperre.');
+      process.exit(1);
+    }
+  }
   for (const n of plan.nichtVeroeffentlicht) console.log(`   nicht veröffentlicht: ${n.fassung} (${n.grund})`);
   if (plan.gesamtsperre) console.log('   Hinweis: Gesamtsperre aktiv. Der Aufbau ist möglich, die Auslieferung bleibt gesperrt.');
 
@@ -145,9 +169,19 @@ async function main() {
   console.log('7/7 Ausgabeordner schreiben');
   const liste = dateiliste(dist);
   writeFileSync(join(dist, STANDDATEI), liste.digest + '\n');
-  erneuereErzeugtenOrdner(AUSGABE, ['site', 'kontrolle']);
-  renameSync(dist, join(AUSGABE, 'site'));
-  const kontrolle = join(AUSGABE, 'kontrolle');
+  // Die neue Ausgabe entsteht vollständig neben der alten (gleiches Laufwerk) und ersetzt sie erst,
+  // wenn sie fertig ist. Bei jedem Fehler bleibt die letzte geprüfte Ausgabe unverändert.
+  ersetzeErzeugtenOrdner(AUSGABE, istAlteAusgabe, (neu) => {
+  const site = join(neu, 'site');
+  try {
+    renameSync(dist, site);
+  } catch {
+    cpSync(dist, site, { recursive: true }); // anderes Laufwerk: kopieren und nachprüfen
+  }
+  if (dateiliste(site).digest !== liste.digest || readFileSync(join(site, STANDDATEI), 'utf8') !== liste.digest + '\n') {
+    throw new Error('Die Website im neuen Ausgabeordner weicht vom geprüften Stand ab.');
+  }
+  const kontrolle = join(neu, 'kontrolle');
   schreibeJson(join(kontrolle, 'dateiliste.json'), liste);
   const verzeichnis = {
     format: 'denkgut-a0/verzeichnis/v1',
@@ -174,11 +208,12 @@ async function main() {
     nicht_veroeffentlicht: plan.nichtVeroeffentlicht,
   });
   cpSync(schnappschuss, join(kontrolle, 'sperrstand-beim-aufbau.json'));
+  if (process.env.DENKGUT_TEST_ABBRUCH === 'ausgabe-schreiben') throw new Error('SIMULIERTER ABBRUCH beim Schreiben der Ausgabe');
+  });
   if (neu.length || !existsSync(buchPfad)) {
-    schreibeJson(buchPfad, { ...buch, hinweis: 'Alle je vergebenen Adressbereiche je Fassung. Einträge nie entfernen; mit dem Paket einchecken.' });
+    schreibeJson(buchPfad, { ...buch, hinweis: 'Alle je vergebenen Adressbereiche je Fassung und ihr Inhalts-Fingerabdruck. Einträge nie entfernen oder ändern; mit dem Paket einchecken.' });
     console.log(`   Adressbuch ergänzt: ${relative(process.cwd(), buchPfad)} (bitte einchecken)`);
   }
-  if (existsSync(join(kontrolle, 'freigabe.json'))) rmSync(join(kontrolle, 'freigabe.json'));
   console.log(`Fertig: ${relative(process.cwd(), AUSGABE)}/site (${liste.dateien.length} Dateien, Digest ${liste.digest.slice(0, 16)}…)`);
   console.log('Weiter: npm run vorschau  →  npm run bestaetigen  →  npm run hochladen');
 }

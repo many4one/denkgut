@@ -1,6 +1,7 @@
 // Adressbereiche, Veröffentlichungsplan und Verzeichnis der Abhängigkeiten.
 import type { Fassung, Paket, Sammlung, Sammlungsfassung, Sperre, Sperrpfad, Sperrstand, Werk } from './vertrag.ts';
 import { aktiveSperren } from './vertrag.ts';
+import { bindungsHash, kanonisch, sha256 } from './hash.ts';
 
 export const artikelBasis = (w: Werk) => `/publikationen/${w.slug}/`;
 export const fassungsPraefix = (w: Werk, f: Fassung) => `/publikationen/${w.slug}/f${f.nummer}/`;
@@ -69,6 +70,31 @@ export interface Adressbuch {
   format: typeof ADRESSBUCHFORMAT;
   hinweis?: string;
   fassungen: Record<string, string[]>;
+  /**
+   * Inhalts-Fingerabdruck je Fassung. Eine einmal vergebene Fassung ist unveränderlich:
+   * Unter ihrer Adresse darf nie ein anderer Text erscheinen. Eine bereinigte Fassung
+   * braucht eine neue Kennung und damit eine eigene Adresse.
+   */
+  inhalte?: Record<string, string>;
+  /** Eigener Adressbereich → Fassung. Ein Bereich gehört für immer genau einer Fassung. */
+  eigentuemer?: Record<string, string>;
+}
+
+/** Eigene Adressbereiche (ohne geteilte Sammlungsbereiche) je Fassung. */
+export function eigeneAdressen(paket: Paket): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const w of paket.werke) for (const f of w.fassungen) m.set(fassungsPraefix(w, f), f.id);
+  for (const s of paket.sammlungen) for (const sf of s.fassungen) m.set(sammlungsPraefix(s, sf), sf.id);
+  return m;
+}
+
+/** Fingerabdruck des Inhalts aller Fassungen im Paket (Werkfassungen mit aufgelösten Belegen, Sammlungsfassungen). */
+export function paketInhalte(paket: Paket): Map<string, string> {
+  const m = new Map<string, string>();
+  // Werkangaben, die auf der Seite erscheinen (Reihe, Typ), gehören dazu; der Slug bestimmt nur die Adresse.
+  for (const w of paket.werke) for (const f of w.fassungen) m.set(f.id, sha256(kanonisch({ werk: { ...w, fassungen: undefined, slug: undefined }, bindung: bindungsHash(paket, f) })));
+  for (const s of paket.sammlungen) for (const sf of s.fassungen) m.set(sf.id, sha256(kanonisch({ sammlung: { ...s, fassungen: undefined, slug: undefined }, fassung: sf }))); // Slug bestimmt nur die Adresse
+  return m;
 }
 
 export function leeresAdressbuch(): Adressbuch {
@@ -90,16 +116,31 @@ export function paketAdressen(paket: Paket): Map<string, string[]> {
 }
 
 /** Ergänzt das Adressbuch um die Adressen des Pakets; liefert die neuen Einträge. */
-export function adressbuchErgaenzen(buch: Adressbuch, paket: Paket): { buch: Adressbuch; neu: string[] } {
+export function adressbuchErgaenzen(buch: Adressbuch, paket: Paket): { buch: Adressbuch; neu: string[]; veraendert: string[] } {
   const fassungen: Record<string, string[]> = Object.fromEntries(Object.entries(buch.fassungen).map(([k, v]) => [k, [...v]]));
+  const inhalte: Record<string, string> = { ...(buch.inhalte ?? {}) };
   const neu: string[] = [];
+  const veraendert: string[] = [];
   for (const [f, praefixe] of paketAdressen(paket)) {
     const alt = new Set(fassungen[f] ?? []);
     for (const p of praefixe) if (!alt.has(p)) { alt.add(p); neu.push(`${f} → ${p}`); }
     fassungen[f] = [...alt].sort();
   }
+  for (const [f, h] of paketInhalte(paket)) {
+    if (!inhalte[f]) { inhalte[f] = h; neu.push(`${f} → Inhalt ${h.slice(0, 12)}…`); }
+    else if (inhalte[f] !== h) veraendert.push(f);
+  }
+  // Eine Adresse gehört genau einer Fassung: Eine neue Kennung unter einer vergebenen Adresse wäre
+  // ein anderer Text unter derselben Adresse.
+  const eigentuemer: Record<string, string> = { ...(buch.eigentuemer ?? {}) };
+  for (const [p, f] of eigeneAdressen(paket)) {
+    if (!eigentuemer[p]) eigentuemer[p] = f;
+    else if (eigentuemer[p] !== f) veraendert.push(`${f} (Adresse ${p} gehört bereits ${eigentuemer[p]})`);
+  }
   const sortiert = Object.fromEntries(Object.keys(fassungen).sort().map((k) => [k, fassungen[k]]));
-  return { buch: { ...buch, format: ADRESSBUCHFORMAT, fassungen: sortiert }, neu };
+  const inhalteSortiert = Object.fromEntries(Object.keys(inhalte).sort().map((k) => [k, inhalte[k]]));
+  const eigentuemerSortiert = Object.fromEntries(Object.keys(eigentuemer).sort().map((k) => [k, eigentuemer[k]]));
+  return { buch: { ...buch, format: ADRESSBUCHFORMAT, fassungen: sortiert, inhalte: inhalteSortiert, eigentuemer: eigentuemerSortiert }, neu, veraendert };
 }
 
 export function pruefeAdressbuch(x: unknown): Adressbuch {
@@ -107,6 +148,12 @@ export function pruefeAdressbuch(x: unknown): Adressbuch {
   if (!b || b.format !== ADRESSBUCHFORMAT || typeof b.fassungen !== 'object') throw new Error(`Adressbuch hat nicht das Format ${ADRESSBUCHFORMAT}.`);
   for (const [f, l] of Object.entries(b.fassungen)) {
     if (!Array.isArray(l) || l.some((p) => typeof p !== 'string' || !/^\/[a-z0-9\-/]+\/$/.test(p))) throw new Error(`Adressbuch: ungültige Einträge für ${f}.`);
+  }
+  for (const [p, f] of Object.entries(b.eigentuemer ?? {})) {
+    if (typeof f !== 'string' || !/^\/[a-z0-9\-/]+\/$/.test(p)) throw new Error(`Adressbuch: ungültiger Eigentümer-Eintrag ${p}.`);
+  }
+  for (const [f, h] of Object.entries(b.inhalte ?? {})) {
+    if (typeof h !== 'string' || !/^[0-9a-f]{64}$/.test(h)) throw new Error(`Adressbuch: ungültiger Inhalts-Fingerabdruck für ${f}.`);
   }
   return b;
 }
@@ -347,4 +394,26 @@ export function cloudflareAusdruck(host: string, pfade: Sperrpfad[]): string {
 
 export function cloudflareGesamtAusdruck(host: string): string {
   return `(http.host eq "${host}" and not lower(url_decode(http.request.uri.path)) eq "${STANDPFAD}")`;
+}
+
+/**
+ * Prüft aus Cloudflare gelesene gezielte Sperren gegen das Verzeichnis: bekannte Fassung,
+ * richtiger Host, und der Ausdruck deckt jeden Sperrpfad der Fassung ab. Sonst würde der Aufbau
+ * eine Sperre als wirksam führen, die am Rand (teilweise) nicht greift.
+ */
+export function pruefeRegelAbdeckung(s: Sperrstand, verzeichnis: Pick<Verzeichniseintrag, 'fassung' | 'sperrpfade_gezielt'>[], host: string): string[] {
+  const probleme: string[] = [];
+  const deckt = (sp: Sperrpfad, req: Sperrpfad) =>
+    'praefix' in req
+      ? 'praefix' in sp && req.praefix.startsWith(sp.praefix)
+      : ('genau' in sp && sp.genau === req.genau) || ('praefix' in sp && req.genau.startsWith(sp.praefix));
+  for (const x of aktiveSperren(s)) {
+    if (x.art !== 'gezielt' || x.hosts === undefined) continue;
+    const e = verzeichnis.find((v) => v.fassung === x.fassung);
+    if (!e) { probleme.push(`Regel ${x.id}: Fassung „${x.fassung}“ steht weder im Paket noch im Adressbuch (Tippfehler in der Beschreibung?).`); continue; }
+    if (x.hosts.length && !x.hosts.includes(host.toLowerCase())) probleme.push(`Regel ${x.id}: Ausdruck nennt Host ${x.hosts.join(', ')}, gebaut wird für ${host}.`);
+    const fehlt = e.sperrpfade_gezielt.filter((req) => !x.pfade.some((sp) => deckt(sp, req)));
+    if (fehlt.length) probleme.push(`Regel ${x.id} (${x.fassung}): Ausdruck deckt nicht ab: ${fehlt.map((f) => ('praefix' in f ? f.praefix : f.genau)).join(', ')}.`);
+  }
+  return probleme;
 }

@@ -9,3 +9,5 @@ ausgabe/
 .env.*
 .dev.vars
 *.log
+.ausgabe.neu-*/
+.ausgabe.alt-*/
