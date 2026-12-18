@@ -1,0 +1,500 @@
+{
+  "format": "denkgut-a0/beispielpaket/v1",
+  "fiktiv": true,
+  "verlag": "Denkgut (Testbetrieb, fiktive Inhalte)",
+  "erstellt": "2026-12-18",
+  "quellen": [
+    {
+      "id": "q-beispielverband",
+      "titel": "Stellungnahme zum Musterentwurf eines Testgesetzes über Vorsorgebeispiele (fiktiv)",
+      "herausgeber": "Beispielverband der Musterversicherer (fiktiv)",
+      "datum": "2026-03-02",
+      "dokumentnummer": "BV-TEST-17",
+      "art": "Stellungnahme (erfundenes Testdokument)",
+      "datei": "quellen/beispielverband-stellungnahme.txt",
+      "fundstellen": [
+        {
+          "id": "fs-2-3",
+          "seite": 4,
+          "abschnitt": "2.3",
+          "wortlaut": "die jährliche Standmitteilung künftig in einfacher Sprache und auf höchstens zwei Seiten zu fassen",
+          "kontext": "Einschränkung: Auf Seite 5 (Abschnitt 2.4) nimmt der Verband Altverträge ausdrücklich aus und nennt die Anregung einen Vorschlag zur Diskussion."
+        },
+        {
+          "id": "fs-2-3-frist",
+          "seite": 4,
+          "abschnitt": "2.3",
+          "wortlaut": "Übergangsfristen von zwölf Monaten",
+          "kontext": "Einschränkung: Die Frist ist nur für kleine Anbieter mit weniger als 500 Verträgen vorgeschlagen."
+        },
+        {
+          "id": "fs-2-4",
+          "seite": 5,
+          "abschnitt": "2.4",
+          "wortlaut": "gilt ausdrücklich nicht für Altverträge, die vor dem Jahr 2020 geschlossen wurden",
+          "kontext": "Einschränkung: Die Ausnahme bezieht sich nur auf die Anregung aus Abschnitt 2.3."
+        }
+      ]
+    },
+    {
+      "id": "q-musterentwurf",
+      "titel": "Musterentwurf eines Testgesetzes über Vorsorgebeispiele (fiktiv)",
+      "herausgeber": "Erfundenes Testministerium (fiktiv)",
+      "datum": "2026-04-20",
+      "dokumentnummer": "TEST-0042",
+      "art": "Gesetzentwurf (erfundenes Testdokument)",
+      "datei": "quellen/musterentwurf.txt",
+      "fundstellen": [
+        {
+          "id": "fs-7-1",
+          "seite": 3,
+          "abschnitt": "§ 7",
+          "wortlaut": "Die jährliche Standmitteilung ist in einfacher Sprache und auf höchstens zwei Seiten zu fassen.",
+          "kontext": "Einschränkung: Absatz 2 erstreckt die Regel auf Altverträge; das weicht von der Stellungnahme ab."
+        }
+      ]
+    }
+  ],
+  "werke": [
+    {
+      "id": "werk-standmitteilung",
+      "slug": "standmitteilung-test",
+      "typ": "artikel",
+      "reihe": "kompakt",
+      "fassungen": [
+        {
+          "id": "werk-standmitteilung-f1",
+          "nummer": 1,
+          "datum": "2026-05-04",
+          "titel": "Zwei Seiten, einfache Sprache (Test)",
+          "untertitel": "Kehrt eine Formulierung aus einer erfundenen Stellungnahme im erfundenen Musterentwurf wieder?",
+          "kurzfassung": "Fiktiver Testartikel: Ein Musterentwurf übernimmt fast wörtlich eine Anregung. Ein ähnlicher Wortlaut belegt für sich keinen Einfluss.",
+          "urheber": [
+            "Testredaktion Denkgut (fiktiv)"
+          ],
+          "lizenz": "CC-BY-4.0",
+          "finanzierung": "Keine. Fiktiver Test ohne Geldfluss.",
+          "methode": "Wortvergleich zweier erfundener Testdokumente mit genauer Fundstelle.",
+          "grenzen": "Ein ähnlicher Wortlaut zeigt keine Ursache. Es wurden keine weiteren Quellen untersucht.",
+          "ki_einsatz": "Kein KI-Einsatz in diesem Testtext.",
+          "ausgaben": [
+            "html",
+            "pdf",
+            "uebernahme",
+            "feed",
+            "suche"
+          ],
+          "abschnitte": [
+            {
+              "id": "frage",
+              "ueberschrift": "Die Frage",
+              "bloecke": [
+                {
+                  "absatz": {
+                    "id": "frage-1",
+                    "segmente": [
+                      {
+                        "text": "Dieser Artikel ist ein frei erfundener Test. Er fragt, ob eine Formulierung aus einer fiktiven Verbandsstellungnahme im ebenso fiktiven Musterentwurf wiederkehrt."
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "befund",
+              "ueberschrift": "Der Befund",
+              "bloecke": [
+                {
+                  "absatz": {
+                    "id": "befund-1",
+                    "segmente": [
+                      {
+                        "text": "Die Stellungnahme regt an, die jährliche Standmitteilung in einfacher Sprache und auf höchstens zwei Seiten zu fassen."
+                      },
+                      {
+                        "beleg": "b-anregung"
+                      },
+                      {
+                        "text": " Der Musterentwurf enthält in § 7 eine fast gleichlautende Vorschrift."
+                      },
+                      {
+                        "beleg": "b-entwurf"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "element": "abb-nur-web"
+                },
+                {
+                  "absatz": {
+                    "id": "befund-2",
+                    "segmente": [
+                      {
+                        "text": "Kontrollsatz Alpha: Im erfundenen Archiv stehen siebzehn blaue Ordner."
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "grenzen",
+              "ueberschrift": "Was der Vergleich nicht zeigt",
+              "bloecke": [
+                {
+                  "absatz": {
+                    "id": "grenzen-1",
+                    "segmente": [
+                      {
+                        "text": "Ein ähnlicher Wortlaut belegt für sich keinen Einfluss. Die Stellungnahme nimmt Altverträge ausdrücklich aus."
+                      },
+                      {
+                        "beleg": "b-ausnahme"
+                      },
+                      {
+                        "text": " Der Entwurf erstreckt die Regel dagegen auch auf Altverträge."
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "belege": [
+            {
+              "id": "b-anregung",
+              "aussage": "Die Stellungnahme regt kurze Standmitteilungen in einfacher Sprache an.",
+              "fundstelle": {
+                "quelle": "q-beispielverband",
+                "stelle": "fs-2-3"
+              },
+              "pruefung": {
+                "zitat": "geprueft",
+                "stuetzung": "nicht-beurteilt",
+                "bestaetigung": "nicht-untersucht"
+              }
+            },
+            {
+              "id": "b-entwurf",
+              "aussage": "Der Musterentwurf enthält eine fast gleichlautende Vorschrift.",
+              "fundstelle": {
+                "quelle": "q-musterentwurf",
+                "stelle": "fs-7-1"
+              },
+              "pruefung": {
+                "zitat": "geprueft",
+                "stuetzung": "gestuetzt",
+                "bestaetigung": "nicht-untersucht"
+              }
+            },
+            {
+              "id": "b-ausnahme",
+              "aussage": "Die Stellungnahme nimmt Altverträge aus.",
+              "fundstelle": {
+                "quelle": "q-beispielverband",
+                "stelle": "fs-2-4"
+              },
+              "pruefung": {
+                "zitat": "geprueft",
+                "stuetzung": "gestuetzt",
+                "bestaetigung": "keine-gefunden",
+                "bestaetigung_pruefung": {
+                  "datum": "2026-05-03",
+                  "umfang": "Suche in den beiden fiktiven Testdokumenten dieses Pakets; keine weitere Quelle verfügbar."
+                }
+              }
+            }
+          ],
+          "elemente": [
+            {
+              "id": "abb-nur-web",
+              "typ": "abbildung",
+              "datei": "abbildungen/test-nur-webseite.svg",
+              "alt": "Testgrafik mit zwei Balken, die die Länge zweier erfundener Textfassungen vergleichen. Keine echten Daten.",
+              "bezeichnung": "Testabbildung zur Rechteprobe",
+              "beschriftung": "Testabbildung Webexklusiv-Prüfmarke: Länge der beiden fiktiven Textstellen im Vergleich.",
+              "rechtehinweis": "Simulierte Rechtelage: Diese selbst erzeugte Testgrafik darf nur auf der Webseite erscheinen.",
+              "rechte": {
+                "html": "erlaubt",
+                "pdf": "nicht-erlaubt",
+                "uebernahme": "nicht-erlaubt",
+                "feed": "nicht-erlaubt",
+                "suche": "nicht-erlaubt"
+              },
+              "auslassung": {
+                "hinweis": "Hier steht auf der Webseite eine Testgrafik, deren simulierte Rechte nur die Webseite umfassen. Sie zeigt keine zusätzlichen Befunde.",
+                "sinn_erhalten": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "werk-standmitteilung-f2",
+          "nummer": 2,
+          "datum": "2026-06-10",
+          "titel": "Zwei Seiten, einfache Sprache (Test)",
+          "untertitel": "Kehrt eine Formulierung aus einer erfundenen Stellungnahme im erfundenen Musterentwurf wieder?",
+          "kurzfassung": "Fiktiver Testartikel, Fassung 2: Ergänzt die vorgeschlagenen Übergangsfristen. Ein ähnlicher Wortlaut belegt für sich keinen Einfluss.",
+          "urheber": [
+            "Testredaktion Denkgut (fiktiv)"
+          ],
+          "lizenz": "CC-BY-4.0",
+          "finanzierung": "Keine. Fiktiver Test ohne Geldfluss.",
+          "methode": "Wortvergleich zweier erfundener Testdokumente mit genauer Fundstelle.",
+          "grenzen": "Ein ähnlicher Wortlaut zeigt keine Ursache. Es wurden keine weiteren Quellen untersucht.",
+          "ki_einsatz": "Kein KI-Einsatz in diesem Testtext.",
+          "aenderung": {
+            "gegenueber": "werk-standmitteilung-f1",
+            "erlaeuterung": "Fassung 2 ergänzt den Vorschlag zu Übergangsfristen und ersetzt den Kontrollsatz Alpha durch den Kontrollsatz Beta. Die übrigen Aussagen bleiben unverändert."
+          },
+          "ausgaben": [
+            "html",
+            "pdf",
+            "uebernahme",
+            "feed",
+            "suche"
+          ],
+          "abschnitte": [
+            {
+              "id": "frage",
+              "ueberschrift": "Die Frage",
+              "bloecke": [
+                {
+                  "absatz": {
+                    "id": "frage-1",
+                    "segmente": [
+                      {
+                        "text": "Dieser Artikel ist ein frei erfundener Test. Er fragt, ob eine Formulierung aus einer fiktiven Verbandsstellungnahme im ebenso fiktiven Musterentwurf wiederkehrt."
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "befund",
+              "ueberschrift": "Der Befund",
+              "bloecke": [
+                {
+                  "absatz": {
+                    "id": "befund-1",
+                    "segmente": [
+                      {
+                        "text": "Die Stellungnahme regt an, die jährliche Standmitteilung in einfacher Sprache und auf höchstens zwei Seiten zu fassen."
+                      },
+                      {
+                        "beleg": "b-anregung"
+                      },
+                      {
+                        "text": " Der Musterentwurf enthält in § 7 eine fast gleichlautende Vorschrift."
+                      },
+                      {
+                        "beleg": "b-entwurf"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "element": "abb-nur-web"
+                },
+                {
+                  "absatz": {
+                    "id": "befund-3",
+                    "segmente": [
+                      {
+                        "text": "Für kleine Anbieter schlägt die Stellungnahme zudem Übergangsfristen von zwölf Monaten vor."
+                      },
+                      {
+                        "beleg": "b-frist"
+                      },
+                      {
+                        "text": " Ob der Entwurf darauf Bezug nimmt, ist aus den Testdokumenten nicht zu erkennen."
+                      }
+                    ]
+                  }
+                },
+                {
+                  "absatz": {
+                    "id": "befund-4",
+                    "segmente": [
+                      {
+                        "text": "Kontrollsatz Beta: Der erfundene Leuchtturm am Teststrand misst neun Ellen."
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "grenzen",
+              "ueberschrift": "Was der Vergleich nicht zeigt",
+              "bloecke": [
+                {
+                  "absatz": {
+                    "id": "grenzen-1",
+                    "segmente": [
+                      {
+                        "text": "Ein ähnlicher Wortlaut belegt für sich keinen Einfluss. Die Stellungnahme nimmt Altverträge ausdrücklich aus."
+                      },
+                      {
+                        "beleg": "b-ausnahme"
+                      },
+                      {
+                        "text": " Der Entwurf erstreckt die Regel dagegen auch auf Altverträge."
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "belege": [
+            {
+              "id": "b-anregung",
+              "aussage": "Die Stellungnahme regt kurze Standmitteilungen in einfacher Sprache an.",
+              "fundstelle": {
+                "quelle": "q-beispielverband",
+                "stelle": "fs-2-3"
+              },
+              "pruefung": {
+                "zitat": "geprueft",
+                "stuetzung": "nicht-beurteilt",
+                "bestaetigung": "nicht-untersucht"
+              }
+            },
+            {
+              "id": "b-entwurf",
+              "aussage": "Der Musterentwurf enthält eine fast gleichlautende Vorschrift.",
+              "fundstelle": {
+                "quelle": "q-musterentwurf",
+                "stelle": "fs-7-1"
+              },
+              "pruefung": {
+                "zitat": "geprueft",
+                "stuetzung": "gestuetzt",
+                "bestaetigung": "nicht-untersucht"
+              }
+            },
+            {
+              "id": "b-frist",
+              "aussage": "Die Stellungnahme schlägt Übergangsfristen für kleine Anbieter vor.",
+              "fundstelle": {
+                "quelle": "q-beispielverband",
+                "stelle": "fs-2-3-frist"
+              },
+              "pruefung": {
+                "zitat": "geprueft",
+                "stuetzung": "unklar",
+                "bestaetigung": "nicht-untersucht"
+              }
+            },
+            {
+              "id": "b-ausnahme",
+              "aussage": "Die Stellungnahme nimmt Altverträge aus.",
+              "fundstelle": {
+                "quelle": "q-beispielverband",
+                "stelle": "fs-2-4"
+              },
+              "pruefung": {
+                "zitat": "geprueft",
+                "stuetzung": "gestuetzt",
+                "bestaetigung": "keine-gefunden",
+                "bestaetigung_pruefung": {
+                  "datum": "2026-06-09",
+                  "umfang": "Suche in den beiden fiktiven Testdokumenten dieses Pakets; keine weitere Quelle verfügbar."
+                }
+              }
+            }
+          ],
+          "elemente": [
+            {
+              "id": "abb-nur-web",
+              "typ": "abbildung",
+              "datei": "abbildungen/test-nur-webseite.svg",
+              "alt": "Testgrafik mit zwei Balken, die die Länge zweier erfundener Textfassungen vergleichen. Keine echten Daten.",
+              "bezeichnung": "Testabbildung zur Rechteprobe",
+              "beschriftung": "Testabbildung Webexklusiv-Prüfmarke: Länge der beiden fiktiven Textstellen im Vergleich.",
+              "rechtehinweis": "Simulierte Rechtelage: Diese selbst erzeugte Testgrafik darf nur auf der Webseite erscheinen.",
+              "rechte": {
+                "html": "erlaubt",
+                "pdf": "nicht-erlaubt",
+                "uebernahme": "nicht-erlaubt",
+                "feed": "nicht-erlaubt",
+                "suche": "nicht-erlaubt"
+              },
+              "auslassung": {
+                "hinweis": "Hier steht auf der Webseite eine Testgrafik, deren simulierte Rechte nur die Webseite umfassen. Sie zeigt keine zusätzlichen Befunde.",
+                "sinn_erhalten": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sammlungen": [
+    {
+      "id": "sammlung-vorsorge",
+      "slug": "vorsorge-test",
+      "reihe": "dossier",
+      "fassungen": [
+        {
+          "id": "sammlung-vorsorge-f1",
+          "nummer": 1,
+          "datum": "2026-05-20",
+          "titel": "Dossier (Test): Formulierungen im Musterentwurf",
+          "untertitel": "Ein erfundenes Dossier, das ausdrücklich Fassung 1 des Testartikels enthält.",
+          "kurzfassung": "Fiktives Testdossier mit einem Kapitel. Es bindet ausdrücklich Fassung 1 des Testartikels.",
+          "urheber": [
+            "Testredaktion Denkgut (fiktiv)"
+          ],
+          "lizenz": "CC-BY-4.0",
+          "finanzierung": "Keine. Fiktiver Test ohne Geldfluss.",
+          "einleitung": [
+            {
+              "id": "einl-1",
+              "segmente": [
+                {
+                  "text": "Dieses Testdossier bündelt Kapitel in genau der freigegebenen Fassung. Es enthält Fassung 1 des Testartikels. Eine spätere Fassung ersetzt dieses Kapitel erst nach neuer Prüfung und Freigabe des Dossiers."
+                }
+              ]
+            }
+          ],
+          "teile": [
+            {
+              "werk": "werk-standmitteilung",
+              "fassung": "werk-standmitteilung-f1",
+              "sha256": "79203b19b81dda4b9fee6850b5845b5303994815a5633a7836f0204975fb1493"
+            }
+          ],
+          "ausgaben": [
+            "html",
+            "pdf",
+            "uebernahme",
+            "feed",
+            "suche"
+          ]
+        }
+      ]
+    }
+  ],
+  "dateien": [
+    {
+      "pfad": "abbildungen/test-nur-webseite.svg",
+      "sha256": "48d0fbfdd991f916f339554bba6f4e9fd4d0fc0c4f35159c524bbaf68ec5367b",
+      "bytes": 1083
+    },
+    {
+      "pfad": "quellen/beispielverband-stellungnahme.txt",
+      "sha256": "37658d9304aa1b85de5410d83706aa1eed0276d9411a66e9131ad741bb771f5b",
+      "bytes": 856
+    },
+    {
+      "pfad": "quellen/musterentwurf.txt",
+      "sha256": "81925cfdfb3b6ff7707fde38ec5a23d9c6f26bba520ee296939952422085dc83",
+      "bytes": 434
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+---
+import Seite from '../../layouts/Seite.astro';
+import { ladeStand } from '../../lib/laden.ts';
+import { sammlungsPraefix } from '../../lib/adressen.ts';
+import { datumDe } from '../../lib/darstellung.ts';
+const { plan } = ladeStand();
+---
+<Seite titel="Dossiers" aktuell="/dossiers/">
+  <h1>Dossiers</h1>
+  {plan.sammlungen.length === 0 && <p>Derzeit sind keine Dossiers verfügbar.</p>}
+  <ul>
+    {plan.sammlungen.map((s) => <li><a href={sammlungsPraefix(s.sammlung, s.fassung)}>{s.fassung.titel}, Fassung {s.fassung.nummer} vom {datumDe(s.fassung.datum)}</a></li>)}
+  </ul>
+</Seite>

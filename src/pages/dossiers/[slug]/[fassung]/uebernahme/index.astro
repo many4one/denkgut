@@ -1,0 +1,31 @@
+---
+import Seite from '../../../../../layouts/Seite.astro';
+import Uebernahme from '../../../../../components/Uebernahme.astro';
+import { ladeStand } from '../../../../../lib/laden.ts';
+import { sammlungsPraefix } from '../../../../../lib/adressen.ts';
+import { kapitel } from '../../../../../lib/sammlung.ts';
+import { nachweisText, uebernahmeKlartext, uebernahmeHtml, esc } from '../../../../../lib/darstellung.ts';
+
+export function getStaticPaths() {
+  const { plan } = ladeStand();
+  return plan.sammlungen.filter(({ fassung }) => fassung.ausgaben.includes('uebernahme'))
+    .map(({ sammlung, fassung }) => ({ params: { slug: sammlung.slug, fassung: `f${fassung.nummer}` }, props: { sid: sammlung.id, fid: fassung.id } }));
+}
+const { paket } = ladeStand();
+const sammlung = paket.sammlungen.find((s) => s.id === Astro.props.sid)!;
+const sf = sammlung.fassungen.find((f) => f.id === Astro.props.fid)!;
+const praefix = sammlungsPraefix(sammlung, sf);
+const n = { titel: sf.titel, urheber: sf.urheber, datum: sf.datum, fassung: sf.nummer, url: new URL(praefix, Astro.site).href };
+const kap = kapitel(paket, sf);
+const einleitung = sf.einleitung.map((a) => a.segmente.map((s) => ('text' in s ? s.text : '')).join('')).join('\n\n');
+const klartext = [`# ${sf.titel}`, sf.untertitel, '', '## Einleitung', '', einleitung, '',
+  ...kap.flatMap((k) => [`## Kapitel ${k.nummer}: ${k.fassung.titel} (Fassung ${k.fassung.nummer})`, '', uebernahmeKlartext(paket, k.fassung, n, '### '), ''])].join('\n').trim();
+const html = [`<h1>${esc(sf.titel)}</h1>`, `<p>${esc(sf.untertitel)}</p>`, '<h2>Einleitung</h2>', `<p>${esc(einleitung)}</p>`,
+  ...kap.flatMap((k) => [`<h2>Kapitel ${k.nummer}: ${esc(k.fassung.titel)} (Fassung ${k.fassung.nummer})</h2>`, uebernahmeHtml(paket, k.fassung, n, 3)])].join('\n');
+const ausnahmen = kap.flatMap((k) => k.fassung.elemente).filter((e) => e.rechte.uebernahme !== 'erlaubt')
+  .filter((e, i, a) => a.findIndex((x) => x.id === e.id) === i)
+  .map((e) => `Nicht enthalten: ${e.bezeichnung}. ${e.rechtehinweis}`);
+---
+<Seite titel={`Übernehmen: ${sf.titel}`}>
+  <Uebernahme titel={`${sf.titel} – Fassung ${sf.nummer}`} zurueck={praefix} klartext={klartext} html={html} nachweis={nachweisText(n)} ausnahmen={ausnahmen} />
+</Seite>

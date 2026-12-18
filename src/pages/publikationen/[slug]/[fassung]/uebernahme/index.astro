@@ -1,0 +1,27 @@
+---
+import Seite from '../../../../../layouts/Seite.astro';
+import Uebernahme from '../../../../../components/Uebernahme.astro';
+import { ladeStand } from '../../../../../lib/laden.ts';
+import { fassungsPraefix } from '../../../../../lib/adressen.ts';
+import { nachweisText, uebernahmeKlartext, uebernahmeHtml, esc } from '../../../../../lib/darstellung.ts';
+
+export function getStaticPaths() {
+  const { plan } = ladeStand();
+  return plan.artikel
+    .filter(({ fassung }) => fassung.ausgaben.includes('uebernahme'))
+    .map(({ werk, fassung }) => ({ params: { slug: werk.slug, fassung: `f${fassung.nummer}` }, props: { werkId: werk.id, fassungId: fassung.id } }));
+}
+const { werkId, fassungId } = Astro.props;
+const { paket } = ladeStand();
+const werk = paket.werke.find((w) => w.id === werkId)!;
+const fassung = werk.fassungen.find((f) => f.id === fassungId)!;
+const praefix = fassungsPraefix(werk, fassung);
+const n = { titel: fassung.titel, urheber: fassung.urheber, datum: fassung.datum, fassung: fassung.nummer, url: new URL(praefix, Astro.site).href };
+const nachweis = nachweisText(n);
+const ausnahmen = fassung.elemente.filter((e) => e.rechte.uebernahme !== 'erlaubt').map((e) => `Nicht enthalten: ${e.bezeichnung}. ${e.rechtehinweis}`);
+const klartext = `# ${fassung.titel}\n${fassung.untertitel}\n\n${uebernahmeKlartext(paket, fassung, n)}`;
+const html = `<h1>${esc(fassung.titel)}</h1>\n<p>${esc(fassung.untertitel)}</p>\n${uebernahmeHtml(paket, fassung, n)}`;
+---
+<Seite titel={`Übernehmen: ${fassung.titel}, Fassung ${fassung.nummer}`}>
+  <Uebernahme titel={`${fassung.titel} – Fassung ${fassung.nummer}`} zurueck={praefix} klartext={klartext} html={html} nachweis={nachweis} ausnahmen={ausnahmen} />
+</Seite>

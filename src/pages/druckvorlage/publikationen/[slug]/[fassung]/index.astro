@@ -1,0 +1,27 @@
+---
+import Druck from '../../../../../layouts/Druck.astro';
+import FassungText from '../../../../../components/FassungText.astro';
+import Fussnoten from '../../../../../components/Fussnoten.astro';
+import DruckMetadaten from '../../../../../components/DruckMetadaten.astro';
+import { ladeStand } from '../../../../../lib/laden.ts';
+import { fassungsPraefix } from '../../../../../lib/adressen.ts';
+export function getStaticPaths() {
+  const { plan } = ladeStand();
+  return plan.artikel.filter((a) => a.fassung.ausgaben.includes('pdf'))
+    .map(({ werk, fassung }) => ({ params: { slug: werk.slug, fassung: `f${fassung.nummer}` }, props: { werkId: werk.id, fassungId: fassung.id } }));
+}
+const { paket } = ladeStand();
+const werk = paket.werke.find((w) => w.id === Astro.props.werkId)!;
+const fassung = werk.fassungen.find((f) => f.id === Astro.props.fassungId)!;
+const url = new URL(fassungsPraefix(werk, fassung), Astro.site).href;
+---
+<Druck titel={`${fassung.titel} – Fassung ${fassung.nummer} (fiktiver Test)`}>
+  <p class="dachzeile">Denkgut Kompakt · Fiktiver Test · Fassung {fassung.nummer}</p>
+  <h1>{fassung.titel}</h1>
+  <p class="untertitel">{fassung.untertitel}</p>
+  {fassung.aenderung && <p class="hinweisbox"><strong>Änderung gegenüber der vorherigen Fassung:</strong> {fassung.aenderung.erlaeuterung}</p>}
+  <DruckMetadaten fassungNummer={fassung.nummer} datum={fassung.datum} urheber={fassung.urheber} herausgeber={paket.verlag} url={url}
+    finanzierung={fassung.finanzierung} methode={fassung.methode} grenzen={fassung.grenzen} ki={fassung.ki_einsatz} elemente={fassung.elemente} />
+  <FassungText paket={paket} fassung={fassung} modus="druck" medienBasis="" />
+  <Fussnoten paket={paket} fassung={fassung} modus="druck" />
+</Druck>

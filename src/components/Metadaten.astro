@@ -1,0 +1,35 @@
+---
+import { AUSGABE_NAMEN, type Ausgabe, type Element } from '../lib/vertrag.ts';
+import { datumDe, LIZENZ_URL } from '../lib/darstellung.ts';
+interface Props {
+  fassungNummer: number; datum: string; erstveroeffentlichung: string; urheber: string[]; herausgeber: string;
+  zitierUrl: string; finanzierung: string; methode?: string; grenzen?: string; ki?: string;
+  elemente: Element[]; fassungen: { nummer: number; href: string; aktuell: boolean }[]; pdf?: string; uebernahme: string;
+}
+const p = Astro.props;
+const ausnahmen = p.elemente.flatMap((e) => {
+  const nicht = (Object.keys(e.rechte) as Ausgabe[]).filter((a) => e.rechte[a] !== 'erlaubt').map((a) => AUSGABE_NAMEN[a]);
+  return nicht.length ? [`${e.bezeichnung}: nicht enthalten in ${nicht.join(', ')}. ${e.rechtehinweis}`] : [];
+});
+---
+<section class="metadaten" aria-label="Angaben zu dieser Fassung">
+  <dl>
+    <dt>Fassung</dt><dd data-meta="fassung">Fassung {p.fassungNummer} vom {datumDe(p.datum)}</dd>
+    <dt>Erstveröffentlichung</dt><dd>{datumDe(p.erstveroeffentlichung)}</dd>
+    <dt>Urheberschaft</dt><dd>{p.urheber.join(', ')}</dd>
+    <dt>Herausgeber</dt><dd>{p.herausgeber}</dd>
+    <dt>Zitierbare Adresse</dt><dd data-meta="url"><a href={p.zitierUrl}>{p.zitierUrl}</a></dd>
+    <dt>Finanzierung</dt><dd>{p.finanzierung}</dd>
+    {p.methode && <><dt>Methode</dt><dd>{p.methode}</dd></>}
+    {p.grenzen && <><dt>Grenzen</dt><dd>{p.grenzen}</dd></>}
+    {p.ki && <><dt>KI-Einsatz</dt><dd>{p.ki}</dd></>}
+    <dt>Lizenz</dt><dd data-meta="lizenz"><a href={LIZENZ_URL} rel="license">CC BY 4.0</a>, soweit nicht anders angegeben</dd>
+    {ausnahmen.length > 0 && <><dt>Rechteausnahmen</dt><dd data-meta="ausnahmen">{ausnahmen.join(' ')}</dd></>}
+    <dt>Fassungen</dt>
+    <dd>
+      {p.fassungen.map((f, i) => <>{i > 0 && ' · '}<a href={f.href} aria-current={f.nummer === p.fassungNummer ? 'page' : undefined}>Fassung {f.nummer}{f.aktuell ? ' (aktuell)' : ''}</a></>)}
+    </dd>
+    <dt>Ausgaben</dt>
+    <dd>{p.pdf && <><a href={p.pdf} download>PDF herunterladen</a> · </>}<a href={p.uebernahme}>Diesen Beitrag übernehmen</a></dd>
+  </dl>
+</section>

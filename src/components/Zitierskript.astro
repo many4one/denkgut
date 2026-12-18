@@ -1,0 +1,17 @@
+<script is:inline>
+  (function () {
+    document.querySelectorAll('[data-zitat-kopie]').forEach(function (b) {
+      if (!navigator.clipboard) return;
+      b.hidden = false;
+      b.addEventListener('click', function () {
+        var p = document.getElementById(b.dataset.zitatKopie);
+        var klon = p.cloneNode(true);
+        klon.querySelectorAll('.absatz__werkzeuge, .fn-ref').forEach(function (x) { x.remove(); });
+        var titel = document.querySelector('h1') ? document.querySelector('h1').textContent.trim() : '';
+        var fassung = document.querySelector('[data-meta="fassung"]');
+        var text = '„' + klon.textContent.trim() + '“ – ' + titel + (fassung ? ', ' + fassung.textContent.trim() : '') + ', ' + b.dataset.zitatUrl + ' (fiktiver Test, CC BY 4.0)';
+        navigator.clipboard.writeText(text).then(function () { b.textContent = 'Kopiert'; setTimeout(function () { b.textContent = 'Zitieren'; }, 2000); });
+      });
+    });
+  })();
+</script>

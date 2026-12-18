@@ -1,0 +1,70 @@
+// Sperre setzen – ohne Mac möglich: braucht nur eine Kopie des Verzeichnisses
+// (Notfallblatt) und Zugriff auf den Sperrstand. Baut nichts und liest keine Inhalte.
+//   npm run sperren -- --fassung <id> [--streng] --grund "<Text>" [--verzeichnis <datei>]
+//   npm run sperren -- --gesamt --grund "<Text>"
+import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { argument, schalter, leseJson, schreibeJson, jetzt } from './lib/werkzeuge.ts';
+import { ladeSperrstandDatei, quelleAusUmgebung, REGEL_KENNUNG } from '../src/lib/sperrstand.ts';
+import { cloudflareAusdruck, cloudflareGesamtAusdruck } from '../src/lib/adressen.ts';
+import type { Sperre, Sperrpfad } from '../src/lib/vertrag.ts';
+import { SPERRFORMAT } from '../src/lib/vertrag.ts';
+
+const grund = argument('grund');
+if (!grund) { console.error('Bitte --grund "<Text>" angeben.'); process.exit(1); }
+const gesamt = schalter('gesamt');
+const fassung = argument('fassung');
+if (!gesamt && !fassung) { console.error('Bitte --fassung <Kennung> oder --gesamt angeben.'); process.exit(1); }
+
+const verzeichnisPfad = resolve(argument('verzeichnis') || process.env.DENKGUT_VERZEICHNIS || 'ausgabe/kontrolle/verzeichnis.json');
+let pfade: Sperrpfad[] = [];
+let host = process.env.DENKGUT_TEST_HOST ?? '';
+if (!gesamt) {
+  if (!existsSync(verzeichnisPfad)) { console.error(`Verzeichnis ${verzeichnisPfad} fehlt. Im Notfall: Gesamtsperre (--gesamt).`); process.exit(1); }
+  const v = leseJson<{ host: string; fassungen: { fassung: string; sperrpfade_gezielt: Sperrpfad[]; sperrpfade_streng: Sperrpfad[] }[] }>(verzeichnisPfad);
+  host = host || v.host;
+  const e = v.fassungen.find((x) => x.fassung === fassung);
+  if (!e) { console.error(`Fassung ${fassung} steht nicht im Verzeichnis. Bei unklarer Reichweite: --gesamt.`); process.exit(1); }
+  pfade = schalter('streng') ? e.sperrpfade_streng : e.sperrpfade_gezielt;
+}
+const sperre: Sperre = {
+  id: 's-' + jetzt().replace(/[-:.TZ]/g, '').slice(0, 17),
+  art: gesamt ? 'gesamt' : 'gezielt',
+  fassung: fassung || undefined,
+  pfade,
+  seit: jetzt(),
+  grund,
+};
+
+const quelle = quelleAusUmgebung();
+if (quelle.startsWith('datei:')) {
+  const datei = quelle.slice(6);
+  const stand = existsSync(datei) ? ladeSperrstandDatei(datei) : { format: SPERRFORMAT, sperren: [] };
+  stand.sperren.push(sperre);
+  schreibeJson(datei, stand);
+  console.log(`Sperre ${sperre.id} (${sperre.art}${fassung ? ' ' + fassung : ''}) im Sperrstand ${datei} gesetzt. ${pfade.length} Pfadregeln.`);
+} else if (quelle === 'cloudflare') {
+  // Nicht gegen einen echten Anbieter erprobt (extern offen).
+  const zone = process.env.CF_ZONE_ID, token = process.env.CF_API_TOKEN_SPERRE;
+  if (!zone || !token || !host) { console.error('CF_ZONE_ID, CF_API_TOKEN_SPERRE und Host nötig. Alternative: Ausdruck aus dem Notfallblatt im Dashboard eintragen.'); process.exit(1); }
+  const api = `https://api.cloudflare.com/client/v4/zones/${zone}/rulesets/phases/http_request_firewall_custom/entrypoint`;
+  const h = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const r = await fetch(api, { headers: h });
+  if (!r.ok) { console.error(`Regelsatz nicht lesbar (${r.status}). Regel mit dem Ausdruck aus dem Notfallblatt im Dashboard anlegen.`); process.exit(1); }
+  const rulesetId = ((await r.json()) as { result: { id: string } }).result.id;
+  const regel = {
+    description: `${REGEL_KENNUNG}|${sperre.id}|${sperre.art}|${fassung ?? ''}|${sperre.seit}`,
+    expression: gesamt ? cloudflareGesamtAusdruck(host) : cloudflareAusdruck(host, pfade),
+    action: 'block',
+    enabled: true,
+    position: { index: 1 },
+  };
+  // Fügt genau eine Regel hinzu; bestehende Regeln bleiben unverändert.
+  const post = await fetch(`https://api.cloudflare.com/client/v4/zones/${zone}/rulesets/${rulesetId}/rules`, { method: 'POST', headers: h, body: JSON.stringify(regel) });
+  if (!post.ok) { console.error(`Cloudflare lehnt ab: ${post.status} ${await post.text()}`); process.exit(1); }
+  console.log(`Cloudflare-Regel für ${sperre.id} gesetzt. Wirkung jetzt von außen prüfen.`);
+} else {
+  console.error(`Sperrstandquelle ${quelle} wird hier nicht beschrieben.`);
+  process.exit(1);
+}
+console.log('Weiter: Wirkung von außen prüfen (npm run pruefen:extern) und beim nächsten Aufbau bereinigen.');

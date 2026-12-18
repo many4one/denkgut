@@ -1,0 +1,17 @@
+---
+import Seite from '../../../layouts/Seite.astro';
+import { ladeStand } from '../../../lib/laden.ts';
+import { sammlungsPraefix } from '../../../lib/adressen.ts';
+export function getStaticPaths() {
+  const { plan } = ladeStand();
+  return plan.sammlungen.filter((s) => s.aktuell).map((s) => ({ params: { slug: s.sammlung.slug }, props: { sid: s.sammlung.id } }));
+}
+const { plan } = ladeStand();
+const s = plan.sammlungen.find((x) => x.aktuell && x.sammlung.id === Astro.props.sid)!;
+const ziel = sammlungsPraefix(s.sammlung, s.fassung);
+---
+<Seite titel={s.fassung.titel}>
+  <h1>{s.fassung.titel}</h1>
+  <p>Aktuelle Fassung: <a href={ziel}>Fassung {s.fassung.nummer}</a></p>
+  <script is:inline define:vars={{ ziel }}>location.replace(ziel);</script>
+</Seite>

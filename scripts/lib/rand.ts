@@ -1,0 +1,101 @@
+// Lokale Simulation des Cloudflare-Rands für A0:
+//   Anfrage → Zugangsschutz (simuliert Access) → Sperrregeln (simuliert WAF,
+//   unabhängig von der ausgelieferten Version) → Zwischenspeicher → statische Dateien
+//   (simuliert Workers Static Assets mit auto-trailing-slash und 404-Seite).
+// Die Simulation ersetzt keinen Nachweis beim Anbieter.
+import { createServer, type Server } from 'node:http';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { join, extname, resolve, sep } from 'node:path';
+import { anfrageGesperrt, normalisierePfad } from '../../src/lib/adressen.ts';
+import type { Sperrstand } from '../../src/lib/vertrag.ts';
+
+const TYPEN: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.pdf': 'application/pdf', '.xml': 'application/rss+xml; charset=utf-8', '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8', '.wasm': 'application/wasm',
+};
+
+export interface RandOptionen {
+  /** Liefert den Ordner der aktiven Bereitstellung (wird je Anfrage gelesen). */
+  wurzel: () => string;
+  /** Liefert den aktuellen Sperrstand; null = keine Sperrprüfung (nur für den Aufbau). */
+  sperrstand?: () => Sperrstand;
+  /** Simulierter Zugangsschutz: erwartetes Token. */
+  zugangstoken?: string;
+  zwischenspeicher?: boolean;
+}
+
+interface Antwort { status: number; headers: Record<string, string>; body: Buffer }
+
+function datei(wurzel: string, pfad: string): string | null {
+  const ziel = resolve(wurzel, '.' + pfad);
+  if (ziel !== resolve(wurzel) && !ziel.startsWith(resolve(wurzel) + sep)) return null;
+  return existsSync(ziel) && statSync(ziel).isFile() ? ziel : null;
+}
+
+function statisch(wurzel: string, rohpfad: string): Antwort {
+  let pfad: string;
+  try { pfad = decodeURIComponent(rohpfad.split('?')[0]); } catch { return { status: 400, headers: {}, body: Buffer.from('Ungültige Adresse') }; }
+  if (pfad.includes('\0')) return { status: 400, headers: {}, body: Buffer.from('Ungültige Adresse') };
+  // _redirects (einfaches Format: von nach code)
+  const red = join(wurzel, '_redirects');
+  if (existsSync(red)) {
+    for (const z of readFileSync(red, 'utf8').split('\n')) {
+      const [von, nach, code] = z.trim().split(/\s+/);
+      if (von && nach && !von.startsWith('#') && von === pfad) return { status: Number(code ?? 302), headers: { location: nach }, body: Buffer.alloc(0) };
+    }
+  }
+  let f = datei(wurzel, pfad);
+  if (f && statSync(f).isFile() && !pfad.endsWith('/')) {
+    return { status: 200, headers: { 'content-type': TYPEN[extname(f)] ?? 'application/octet-stream' }, body: readFileSync(f) };
+  }
+  if (pfad.endsWith('/')) {
+    f = datei(wurzel, pfad + 'index.html');
+    if (f) return { status: 200, headers: { 'content-type': TYPEN['.html'] }, body: readFileSync(f) };
+  } else if (datei(wurzel, pfad + '/index.html')) {
+    return { status: 307, headers: { location: pfad + '/' }, body: Buffer.alloc(0) };
+  }
+  const nf = datei(wurzel, '/404.html');
+  return { status: 404, headers: { 'content-type': TYPEN['.html'] }, body: nf ? readFileSync(nf) : Buffer.from('Nicht gefunden') };
+}
+
+export function starteRand(o: RandOptionen, port = 0): Promise<{ server: Server; url: string; cache: Map<string, Antwort>; protokoll: string[] }> {
+  const cache = new Map<string, Antwort>();
+  const protokoll: string[] = [];
+  const server = createServer((req, res) => {
+    const roh = req.url ?? '/';
+    const senden = (a: Antwort, quelle: string) => {
+      protokoll.push(`${a.status} ${quelle} ${roh}`);
+      // Keine wiederverwendeten Verbindungen: jede Prüfung ist ein frischer Abruf.
+      res.writeHead(a.status, { ...a.headers, 'x-sim-quelle': quelle, connection: 'close' });
+      res.end(req.method === 'HEAD' ? undefined : a.body);
+    };
+    // 1. Zugangsschutz
+    if (o.zugangstoken) {
+      const cookie = req.headers.cookie ?? '';
+      const ok = req.headers['cf-access-jwt-assertion'] === o.zugangstoken || cookie.split(/;\s*/).includes(`CF_Authorization=${o.zugangstoken}`);
+      if (!ok) return senden({ status: 401, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: Buffer.from('Anmeldung erforderlich (simulierter Zugangsschutz).') }, 'zugang');
+    }
+    // 2. Sperrregeln vor jeder Auslieferung, auch vor dem Zwischenspeicher
+    if (o.sperrstand) {
+      let stand: Sperrstand;
+      try { stand = o.sperrstand(); } catch {
+        return senden({ status: 503, headers: {}, body: Buffer.from('Sperrstand nicht lesbar – vorsorglich keine Auslieferung.') }, 'sperre-unklar');
+      }
+      const s = anfrageGesperrt(roh, stand.sperren);
+      if (s) return senden({ status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: Buffer.from('Gesperrt.') }, `sperre:${s.id}`);
+    }
+    // 3. Zwischenspeicher
+    const schluessel = normalisierePfad(roh) + '|' + roh;
+    if (o.zwischenspeicher && cache.has(schluessel)) return senden(cache.get(schluessel)!, 'cache');
+    // 4. Statische Dateien
+    const a = statisch(o.wurzel(), roh);
+    if (o.zwischenspeicher && a.status === 200) cache.set(schluessel, a);
+    senden(a, 'ursprung');
+  });
+  return new Promise((ok) => server.listen(port, '127.0.0.1', () => {
+    const adr = server.address();
+    const p = typeof adr === 'object' && adr ? adr.port : port;
+    ok({ server, url: `http://127.0.0.1:${p}`, cache, protokoll });
+  }));
+}
