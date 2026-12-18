@@ -1,0 +1,42 @@
+{
+  "name": "denkgut-a0",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Denkgut A0 – Versuch mit erfundenen Inhalten",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "pruefen:paket": "node scripts/pruefen-paket.ts",
+    "paket:versiegeln": "node scripts/paket-versiegeln.ts",
+    "bauen": "node scripts/bauen.ts",
+    "vorschau": "node scripts/vorschau.ts",
+    "bestaetigen": "node scripts/bestaetigen.ts",
+    "hochladen": "node scripts/hochladen.ts",
+    "zustand": "node scripts/zustand.ts",
+    "sperren": "node scripts/sperren.ts",
+    "entsperren": "node scripts/entsperren.ts",
+    "sim": "node scripts/sim.ts",
+    "ziel:simulieren": "node scripts/vorschau.ts --ziel lokal --port 4322",
+    "pruefen:extern": "node scripts/pruefen-extern.ts",
+    "test": "node --test --test-concurrency=1 tests/*.test.ts",
+    "test:schnell": "node --test tests/paket.test.ts tests/adressen.test.ts",
+    "typen": "astro check"
+  },
+  "dependencies": {
+    "@fontsource/source-serif-4": "5.3.2",
+    "@kern-ux/native": "2.10.1",
+    "astro": "7.5.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@types/node": "26.6.12",
+    "node-html-parser": "9.0.22",
+    "pagefind": "1.6.0",
+    "pdfjs-dist": "6.5.438",
+    "playwright-core": "1.66.1",
+    "sass": "1.109.0",
+    "typescript": "6.0.3"
+  }
+}

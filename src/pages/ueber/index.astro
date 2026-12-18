@@ -1,0 +1,26 @@
+---
+import Seite from '../../layouts/Seite.astro';
+import { ZITAT_TEXT, STUETZUNG_TEXT, BESTAETIGUNG_TEXT } from '../../lib/vertrag.ts';
+---
+<Seite titel="Über diesen Test" aktuell="/ueber/">
+  <h1>Über diesen Test</h1>
+  <div class="kern-alert kern-alert--warning" role="note">
+    <div class="kern-alert__header"><span class="kern-title">Fiktiver Test</span></div>
+    <div class="kern-alert__body"><p class="kern-body">Alle Texte, Quellen, Verbände und Entwürfe auf dieser Website sind erfunden. Sie dienen nur dem Versuch A0.</p></div>
+  </div>
+  <h2>Prüfstand einer belegten Aussage</h2>
+  <p>Jede Fußnote zeigt drei getrennte Angaben. Eine geprüfte Zitatstelle sagt nichts darüber, ob sie die Aussage stützt.</p>
+  <table class="kern-table">
+    <caption class="visuell-versteckt">Mögliche Werte der drei Prüffragen</caption>
+    <thead class="kern-table__head"><tr class="kern-table__row"><th class="kern-table__header" scope="col">Frage</th><th class="kern-table__header" scope="col">Mögliche Angaben</th></tr></thead>
+    <tbody class="kern-table__body">
+      <tr class="kern-table__row"><th class="kern-table__header" scope="row">Stimmt das Zitat?</th><td class="kern-table__cell">{Object.values(ZITAT_TEXT).join(' · ')}</td></tr>
+      <tr class="kern-table__row"><th class="kern-table__header" scope="row">Stützt die Stelle die Aussage?</th><td class="kern-table__cell">{Object.values(STUETZUNG_TEXT).join(' · ')}</td></tr>
+      <tr class="kern-table__row"><th class="kern-table__header" scope="row">Unabhängig bestätigt?</th><td class="kern-table__cell">{Object.values(BESTAETIGUNG_TEXT).join(' · ')}</td></tr>
+    </tbody>
+  </table>
+  <h2>Fassungen und Sperren</h2>
+  <p>Jede Fassung hat eine eigene Adresse. Ein Dossier enthält immer genau die Fassung, mit der es freigegeben wurde. Gesperrte Inhalte können bis zur Bereinigung auch gemeinsame Seiten wie den Feed betreffen.</p>
+  <h2>Datensparsamkeit</h2>
+  <p>Keine Cookies, keine Tracker, keine externen Schriften. Die Suche läuft vollständig im Browser. Leseeinstellungen werden nur im eigenen Browser gespeichert.</p>
+</Seite>

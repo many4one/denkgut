@@ -1,0 +1,26 @@
+{
+  "format": "denkgut-a0/adressbuch/v1",
+  "fassungen": {
+    "sammlung-vorsorge-f1": [
+      "/dossiers/vorsorge-test/f1/"
+    ],
+    "werk-standmitteilung-f1": [
+      "/dossiers/vorsorge-test/f1/",
+      "/publikationen/standmitteilung-test/f1/"
+    ],
+    "werk-standmitteilung-f2": [
+      "/publikationen/standmitteilung-test/f2/"
+    ]
+  },
+  "hinweis": "Alle je vergebenen Adressbereiche je Fassung und ihr Inhalts-Fingerabdruck. Einträge nie entfernen oder ändern; mit dem Paket einchecken.",
+  "inhalte": {
+    "sammlung-vorsorge-f1": "3b42d54981b3b7f238ec88043683e1e42038d0623a1ae995667cd2dc1f286502",
+    "werk-standmitteilung-f1": "d3d33000d997a35e9a082d0c49eaa48339d5a1dd94eedda40617d81695a52fa8",
+    "werk-standmitteilung-f2": "0fb2b6dca2f12d29f343af5c204d2abb6026e9b4e3f5e630679227e6b021b2a5"
+  },
+  "eigentuemer": {
+    "/dossiers/vorsorge-test/f1/": "sammlung-vorsorge-f1",
+    "/publikationen/standmitteilung-test/f1/": "werk-standmitteilung-f1",
+    "/publikationen/standmitteilung-test/f2/": "werk-standmitteilung-f2"
+  }
+}

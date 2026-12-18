@@ -1,0 +1,34 @@
+---
+import { LIZENZ_URL } from '../lib/darstellung.ts';
+interface Props { titel: string; zurueck: string; klartext: string; html: string; nachweis: string; ausnahmen: string[] }
+const p = Astro.props;
+---
+<p class="dachzeile">Fiktiver Test · Diesen Beitrag übernehmen</p>
+<h1>{p.titel}</h1>
+<p>Sie dürfen diesen Beitrag unter <a href={LIZENZ_URL} rel="license">CC BY 4.0</a> kopieren, verbreiten und bearbeiten, auch kommerziell. Nennen Sie dazu den Nachweis unten und geben Sie Änderungen an. <a href={p.zurueck}>Zurück zur Leseansicht</a></p>
+{p.ausnahmen.length > 0 && (
+  <div class="hinweisbox" role="note" data-uebernahme-ausnahmen>
+    <strong>Ausnahmen:</strong> {p.ausnahmen.join(' ')}
+  </div>
+)}
+<h2 id="nachweis-titel">Nachweis</h2>
+<textarea class="uebernahme" id="nachweis" readonly aria-labelledby="nachweis-titel" rows="4" data-uebernahme="nachweis">{p.nachweis}</textarea>
+<p><button type="button" class="kern-btn kern-btn--secondary" data-kopiere="nachweis" hidden><span class="kern-label">Nachweis kopieren</span></button></p>
+<h2 id="text-titel">Text</h2>
+<textarea class="uebernahme" id="klartext" readonly aria-labelledby="text-titel" data-uebernahme="text">{p.klartext + '\n\n' + p.nachweis}</textarea>
+<p><button type="button" class="kern-btn kern-btn--secondary" data-kopiere="klartext" hidden><span class="kern-label">Text kopieren</span></button></p>
+<h2 id="html-titel">HTML</h2>
+<textarea class="uebernahme" id="htmltext" readonly aria-labelledby="html-titel" data-uebernahme="html">{p.html + '\n<p>' + p.nachweis.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</p>'}</textarea>
+<p><button type="button" class="kern-btn kern-btn--secondary" data-kopiere="htmltext" hidden><span class="kern-label">HTML kopieren</span></button></p>
+<p role="status" aria-live="polite" id="kopierstatus"></p>
+<script is:inline>
+  document.querySelectorAll('[data-kopiere]').forEach(function (b) {
+    if (!navigator.clipboard) return;
+    b.hidden = false;
+    b.addEventListener('click', function () {
+      navigator.clipboard.writeText(document.getElementById(b.dataset.kopiere).value).then(function () {
+        document.getElementById('kopierstatus').textContent = 'In die Zwischenablage kopiert.';
+      });
+    });
+  });
+</script>

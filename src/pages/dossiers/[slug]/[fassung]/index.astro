@@ -1,0 +1,68 @@
+---
+import Seite from '../../../../layouts/Seite.astro';
+import FassungText from '../../../../components/FassungText.astro';
+import Fussnoten from '../../../../components/Fussnoten.astro';
+import Metadaten from '../../../../components/Metadaten.astro';
+import Zitierskript from '../../../../components/Zitierskript.astro';
+import { ladeStand } from '../../../../lib/laden.ts';
+import { sammlungsPraefix, sammlungsPdf, fassungsPraefix } from '../../../../lib/adressen.ts';
+import { kapitel } from '../../../../lib/sammlung.ts';
+import { datumDe } from '../../../../lib/darstellung.ts';
+
+export function getStaticPaths() {
+  const { plan } = ladeStand();
+  return plan.sammlungen.map(({ sammlung, fassung }) => ({ params: { slug: sammlung.slug, fassung: `f${fassung.nummer}` }, props: { sid: sammlung.id, fid: fassung.id } }));
+}
+const { paket, plan } = ladeStand();
+const sammlung = paket.sammlungen.find((s) => s.id === Astro.props.sid)!;
+const sf = sammlung.fassungen.find((f) => f.id === Astro.props.fid)!;
+const praefix = sammlungsPraefix(sammlung, sf);
+const url = new URL(praefix, Astro.site).href;
+const kap = kapitel(paket, sf);
+const veroeffentlicht = plan.sammlungen.filter((s) => s.sammlung.id === sammlung.id).sort((a, b) => a.fassung.nummer - b.fassung.nummer);
+const erste = [...sammlung.fassungen].sort((a, b) => a.nummer - b.nummer)[0];
+---
+<Seite titel={`${sf.titel}, Fassung ${sf.nummer}`} beschreibung={sf.kurzfassung} kanonisch={url}>
+  <div class="lesen">
+    <nav class="inhaltsverzeichnis" aria-label="Inhaltsverzeichnis">
+      <p class="dachzeile">Inhalt</p>
+      <ol>
+        <li><a href="#einleitung">Einleitung</a></li>
+        {kap.map((k) => <li><a href={`#kapitel-${k.nummer}`}>Kapitel {k.nummer}: {k.fassung.titel}</a></li>)}
+      </ol>
+    </nav>
+    <article class="lesespalte" data-pagefind-body data-fassung={sf.id}>
+      <p class="dachzeile">Denkgut Dossier · Fiktiver Test · Fassung {sf.nummer}</p>
+      <h1 data-pagefind-meta="title">{sf.titel}</h1>
+      <p class="untertitel">{sf.untertitel}</p>
+      <div data-pagefind-ignore="all">
+        <Metadaten
+          fassungNummer={sf.nummer} datum={sf.datum} erstveroeffentlichung={erste.datum} urheber={sf.urheber}
+          herausgeber={paket.verlag} zitierUrl={url} finanzierung={sf.finanzierung}
+          elemente={kap.flatMap((k) => k.fassung.elemente)}
+          fassungen={veroeffentlicht.map((a) => ({ nummer: a.fassung.nummer, href: sammlungsPraefix(sammlung, a.fassung), aktuell: a.aktuell }))}
+          pdf={sf.ausgaben.includes('pdf') ? sammlungsPdf(sammlung, sf) : undefined} uebernahme={`${praefix}uebernahme/`}
+        />
+      </div>
+      <section aria-labelledby="einleitung">
+        <h2 id="einleitung">Einleitung</h2>
+        {sf.einleitung.map((a) => <p class="absatz" id={`p-${a.id}`} data-absatz={a.id}>{a.segmente.map((s) => ('text' in s ? s.text : ''))}</p>)}
+      </section>
+      {kap.map((k) => {
+        const aktuell = plan.aktuell.get(k.werk.id);
+        return (
+          <section aria-labelledby={`kapitel-${k.nummer}`} data-kapitel={k.fassung.id}>
+            <h2 id={`kapitel-${k.nummer}`}>Kapitel {k.nummer}: {k.fassung.titel}</h2>
+            <p class="hinweisbox" data-pagefind-ignore="all" data-kapitel-fassung={k.fassung.id}>
+              Dieses Kapitel enthält ausdrücklich Fassung {k.fassung.nummer} vom {datumDe(k.fassung.datum)}.
+              {aktuell && aktuell.id !== k.fassung.id && <> Eine neuere Fassung ist einzeln erschienen: <a href={fassungsPraefix(k.werk, aktuell)}>Fassung {aktuell.nummer}</a>. Das Dossier übernimmt sie erst nach neuer Prüfung und Freigabe.</>}
+            </p>
+            <FassungText paket={paket} fassung={k.fassung} modus="web" praefix={k.praefix} medienBasis={`${praefix}medien/`} ebene={3} zitierUrl={url} />
+            <Fussnoten paket={paket} fassung={k.fassung} modus="web" praefix={k.praefix} titel={`Belege zu Kapitel ${k.nummer}`} />
+          </section>
+        );
+      })}
+    </article>
+  </div>
+  <Zitierskript />
+</Seite>
