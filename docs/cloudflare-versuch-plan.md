@@ -99,7 +99,23 @@ Für alle Fälle gilt:
 
 ## 3. Vorarbeiten im Code (vor dem Versuch, ohne Cloudflare)
 
-Diese Arbeiten finden im Repository statt, auf einem eigenen Branch und mit Tests gegen die lokale Simulation. Sie berühren Cloudflare nicht. Claude kann sie umsetzen, wenn die Betreiberin das beauftragt. Dieser Plan ändert nichts.
+Diese Arbeiten finden im Repository statt, auf einem eigenen Branch und mit Tests gegen die lokale Simulation. Sie berühren Cloudflare nicht.
+
+**Stand: V1–V9 und die Punkte aus 3.3 sind umgesetzt** (Branch `claude/a0-prototyp`). Tests: `tests/vorarbeiten.test.ts`.
+Dazu kommen Korrekturen, die beim Umsetzen und in einer unabhängigen Gegenprüfung aufgefallen sind:
+
+- `%25` gilt als kodiertes Trennzeichen, `%252F` liefert sonst 404 statt 403.
+- Die Ausnahme der Gesamtsperre vergleicht den Pfad exakt (siehe 3.3).
+- Der Arbeitsordner `.denkgut` des Leertests trägt die Denkgut-Marke, sonst verweigert der nächste `bauen`.
+- Der Gastabruf prüft `/denkgut-stand.txt` und wertet nur die Access-Weiterleitung oder 401 als Anmeldung, nie eine 403.
+- Die Dateiliste jedes Versuchs wird gesichert, damit `zustand` nach einem Neuaufbau prüfen kann. Ohne geprüfte Dateien gibt es kein Exit 0.
+- `--nicht-bereitgestellt` prüft mehrfach, als Gast und mit Service-Token.
+- `DENKGUT_TEST_RAND` gilt nur mit `DENKGUT_TESTLAUF=1`. Der Leertest prüft mit dem Service-Token, ob am Ziel schon ein Stand liegt.
+- `sperren` prüft den Host streng, auch bei `--gesamt` gegen das Verzeichnis.
+- `pruefen:extern --gesamt` sendet auch Abrufe mit großgeschriebenem Host.
+- Die Randsimulation folgt der Tabelle `auto-trailing-slash` vollständig und vergleicht die Schreibweise unabhängig vom Dateisystem.
+
+Tor 0 ist damit erfüllt, soweit es den Code betrifft. Offen bleiben die Entscheidungen E1–E4.
 
 **Tor 0 (Freigabe für Sitzung 1):**
 
@@ -131,8 +147,9 @@ Diese Arbeiten finden im Repository statt, auf einem eigenen Branch und mit Test
 
 ### 3.3 Empfohlen, aber keine Voraussetzung
 
-- Die Gesamtsperre klammern. Heute erzeugt `cloudflareGesamtAusdruck` (`src/lib/adressen.ts`) `(http.host eq "<host>" and not lower(url_decode(http.request.uri.path)) eq "/denkgut-stand.txt")`. Geklammert lautet er vollständig:
-  `(http.host eq "<host>" and not (lower(url_decode(http.request.uri.path)) eq "/denkgut-stand.txt"))`
+- Die Gesamtsperre klammern. Umgesetzt: `cloudflareGesamtAusdruck` (`src/lib/adressen.ts`) erzeugt jetzt
+  `(http.host eq "<host>" and not (http.request.uri.path eq "/denkgut-stand.txt"))`.
+  Die Ausnahme vergleicht den Pfad exakt. Mit `lower(url_decode(…))` lieferte `/DENKGUT-STAND.TXT` die 404-Seite statt einer Sperre (gemessen in der Simulation).
   Die Doku nennt nur „The `not` operator ranks first in order of precedence“ (`ruleset-engine/rules-language/operators.mdx`). Wie `not` gegenüber `eq` bindet, ist **unbelegt**. Ohne Klammer ist Fall F möglicherweise „unklar“. Den geklammerten Ausdruck auch ins Notfallblatt übernehmen.
 - Im Notfallblatt (`scripts/lib/notfallblatt.ts`) und in `docs/cloudflare-test.md` den Dashboard-Pfad anpassen: „Security rules“ → „Create rule > Custom rules“ (`waf/custom-rules/create-dashboard.mdx`). Im Notfallblatt ein Feld für die Uhrzeit ergänzen.
 - In `docs/cloudflare-test.md`, Punkt 4, `CF_API_TOKEN_SPERRE_LESEN` aufnehmen. Den undokumentierten Rückfall auf `CF_API_TOKEN` (`src/lib/sperrstand.ts`) entfernen.
@@ -646,7 +663,7 @@ npm run hochladen -- --ziel cloudflare                                      # mu
   - `hochladen` bricht ab mit „Gesamtsperre aktiv. Upload nur mit --trotz-gesamtsperre (Auslieferung bleibt gesperrt).“
 - **Abbruch:**
   - Die API antwortet mit 400 (Ausdruck ungeklammert, Vorrang von `not` **unbelegt**). Dann im Dashboard diesen geklammerten Ausdruck setzen und notieren:
-    `(http.host eq "<testhost>" and not (lower(url_decode(http.request.uri.path)) eq "/denkgut-stand.txt"))`
+    `(http.host eq "<testhost>" and not (http.request.uri.path eq "/denkgut-stand.txt"))`
     F ist dann „unklar“, weil das Notfallblatt falsch ist.
   - Die Standdatei liefert 403, oder eine Datei ist lesbar: F ist **nicht bestanden**.
 - **Protokoll:** Wirkzeit, Rohantwort `GET entrypoint` nach `$V/roh-entrypoint-fallf.json`.

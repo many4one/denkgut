@@ -182,14 +182,17 @@ test('Befund 2: Cloudflare-Upload und Aufbau für echte Adressen lesen nur den C
     const aufrufe = join(w, '.sim/upload-aufrufe.txt');
     writeFileSync(join(bin, 'npx'), `#!/bin/sh\necho "$@" >> "${aufrufe}"\nexit 0\n`);
     chmodSync(join(bin, 'npx'), 0o755);
-    const mitErsatz = { ...cf, PATH: `${bin}:${process.env.PATH}` };
+    // Testadresse mit Zugangsschutz: Ein Gast landet an der Anmeldung (sonst stoppt der Upload vorher).
+    const rand = await server(() => ({ status: 302, body: '', kopf: { location: 'https://beispiel.cloudflareaccess.com/cdn-cgi/access/login/a0-test.example.org' } }));
+    const mitErsatz = { ...cf, PATH: `${bin}:${process.env.PATH}`, DENKGUT_TEST_RAND: rand.url, DENKGUT_TESTLAUF: '1' };
     r = await skriptA(w, 'hochladen', ['--ziel', 'cloudflare', '--erstbereitstellung'], mitErsatz);
     assert.equal(r.status, 1, r.ausgabe);
     assert.match(r.ausgabe, /Gesamtsperre aktiv/);
     assert.ok(!existsSync(aufrufe), 'Upload-Befehl bei Gesamtsperre nicht aufgerufen');
     regeln.length = 0;
     r = await skriptA(w, 'hochladen', ['--ziel', 'cloudflare', '--erstbereitstellung'], mitErsatz);
-    assert.match(readFileSync(aufrufe, 'utf8'), /wrangler@[\d.]+ deploy/, 'ohne Sperre erreicht der Ablauf den Upload');
+    assert.match(readFileSync(aufrufe, 'utf8'), /wrangler@[\d.]+ deploy --dry-run[^\n]*\n[^\n]*wrangler@[\d.]+ deploy --config/, 'ohne Sperre: erst Trockenlauf, dann Upload');
+    rand.s.close();
     // Ohne Zugang zur Nachprüfung gilt der Versuch als unklar, nicht als bestätigt
     assert.equal(r.status, 1, r.ausgabe);
     assert.match(r.ausgabe, /keinen bestätigten Stand|unklar/);
@@ -527,7 +530,8 @@ test('Befund 5: pruefen:extern meldet Erfolg nur bei belegter Lesbarkeit vorher 
     const pfad = u.replace(/^GET /, '');
     if (pfad === '/ueber/') return { status: 200, body: 'Über' };
     const f2 = pfad.startsWith(F2P);
-    const datei = DATEIEN5.includes(pfad);
+    // Der Rand liefert Dateien unter ihrer Randadresse (…/index.html → …/, x.html → x).
+    const datei = DATEIEN5.map((d) => d.replace(/index\.html$/, '').replace(/\.html$/, '')).includes(pfad);
     switch (modus) {
       case 'vorher-403': return { status: 403, body: 'Gesperrt.' };
       case 'vorher-nur-variante': return datei ? { status: 200, body: 'Ohne Kontrollsatz' } : { status: 200, body: KONTROLLE_ALPHA };
@@ -672,29 +676,52 @@ test('Befund 6: Fehlende Standdatei vor dem Upload stoppt; nichts wird übertrag
   assert.ok(!existsSync(join(w, '.sim/ziel/aktiv.json')), 'nichts hochgeladen');
 });
 
-test('Befund 6: Cloudflare-Zustand vergleicht Standdatei exakt und prüft die ausgelieferten Dateien', async () => {
+test('Befund 6 / V1 / V8: Cloudflare-Zustand prüft Standdatei exakt und jede Datei unter ihrer Randadresse', async () => {
   const { cloudflareZustand } = await import('../scripts/lib/ziel.ts');
+  const { randProben } = await import('../scripts/lib/abruf.ts');
   const digest = 'a'.repeat(64);
   const sha = (t: string) => createHash('sha256').update(t).digest('hex');
   let stand = digest + '\n';
   let seite = 'Seite';
-  const s = await server((u) => (u === 'GET /denkgut-stand.txt' ? { status: 200, body: stand } : u === 'GET /gesperrt/' ? { status: 403, body: 'Gesperrt.' } : { status: 200, body: seite }));
+  let bGesperrt = false;
+  const abgerufen: string[] = [];
+  // Rand wie Workers Static Assets: …/index.html → 307, _headers nie ausgeliefert, Unbekanntes → 404-Seite
+  const s = await server((u) => {
+    abgerufen.push(u);
+    if (u === 'GET /denkgut-stand.txt') return { status: 200, body: stand };
+    if (u.endsWith('/index.html')) return { status: 307, body: '', kopf: { location: u.slice(4, -10) } };
+    if (u === 'GET /a/') return { status: 200, body: seite };
+    if (u === 'GET /b/') return bGesperrt ? { status: 403, body: 'Gesperrt.' } : { status: 200, body: 'B' };
+    if (u === 'GET /feed.xml') return { status: 200, body: 'Feed' };
+    return { status: 404, body: 'NF' };
+  });
   const alt = { ...process.env };
-  Object.assign(process.env, { DENKGUT_TEST_RAND: s.url, CF_ACCESS_CLIENT_ID: 'test-id', CF_ACCESS_CLIENT_SECRET: 'test-geheim' });
-  const dateien = [{ pfad: '/a/', sha256: sha('Seite') }, { pfad: '/gesperrt/', sha256: sha('egal') }];
+  Object.assign(process.env, { DENKGUT_TEST_RAND: s.url, DENKGUT_TESTLAUF: '1', CF_ACCESS_CLIENT_ID: 'test-id', CF_ACCESS_CLIENT_SECRET: 'test-geheim' });
+  const dateien = [{ pfad: '/a/index.html', sha256: sha('Seite') }, { pfad: '/b/index.html', sha256: sha('B') }, { pfad: '/feed.xml', sha256: sha('Feed') },
+    { pfad: '/_headers', sha256: sha('x') }, { pfad: '/_redirects', sha256: sha('y') }, { pfad: '/404.html', sha256: sha('NF') }];
+  const proben = randProben(dateien);
   try {
-    let z = await cloudflareZustand('a0-test.example.org', dateien);
-    assert.equal(z.digest, digest, z.hinweis); assert.match(z.hinweis, /1 Dateien stimmen, 1 gesperrt/);
+    assert.deepEqual(proben.map((p) => `${p.url} ${p.status}`).sort(), ['/a/ 200', '/b/ 200', '/denkgut-gibt-es-nicht-404-probe/ 404', '/feed.xml 200']);
+    let z = await cloudflareZustand('a0-test.example.org', proben);
+    assert.equal(z.digest, digest, z.hinweis); assert.equal(z.dateienGeprueft, true);
+    assert.ok(!abgerufen.some((u) => u.endsWith('index.html') || u.includes('_headers')), 'nur Randadressen abgerufen');
+    // Ohne Proben: nur Standdatei – ausdrücklich „Dateien ungeprüft“
+    z = await cloudflareZustand('a0-test.example.org');
+    assert.equal(z.dateienGeprueft, false); assert.match(z.hinweis, /ungeprüft/);
     for (const v of [digest, digest + '\n\n', ' ' + digest + '\n', digest + '\r\n']) {
       stand = v;
-      z = await cloudflareZustand('a0-test.example.org', dateien);
+      z = await cloudflareZustand('a0-test.example.org', proben);
       assert.match(z.digest ?? '', /^abweichend:/, JSON.stringify(v));
     }
     stand = digest + '\n'; seite = 'Anderer Inhalt';
-    z = await cloudflareZustand('a0-test.example.org', dateien);
-    assert.match(z.digest ?? '', /^abweichend:/); assert.match(z.hinweis, /Datei \/a\/ weicht ab/);
+    z = await cloudflareZustand('a0-test.example.org', proben);
+    assert.match(z.digest ?? '', /^abweichend:/); assert.match(z.hinweis, /\/a\/ .*Inhalt weicht ab/);
+    // V8: 403 auf einer Probe (außerhalb jeder Sperre) ist eine Abweichung, kein „gesperrt“
+    seite = 'Seite'; bGesperrt = true;
+    z = await cloudflareZustand('a0-test.example.org', proben);
+    assert.match(z.digest ?? '', /^abweichend:/); assert.match(z.hinweis, /403 außerhalb jeder aktiven Sperre/);
   } finally {
-    for (const k of ['DENKGUT_TEST_RAND', 'CF_ACCESS_CLIENT_ID', 'CF_ACCESS_CLIENT_SECRET']) if (alt[k] === undefined) delete process.env[k]; else process.env[k] = alt[k];
+    for (const k of ['DENKGUT_TEST_RAND', 'DENKGUT_TESTLAUF', 'CF_ACCESS_CLIENT_ID', 'CF_ACCESS_CLIENT_SECRET']) if (alt[k] === undefined) delete process.env[k]; else process.env[k] = alt[k];
     s.s.close();
   }
 });

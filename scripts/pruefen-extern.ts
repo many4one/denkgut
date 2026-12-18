@@ -7,22 +7,40 @@
 //
 // Nach Freigabe einer bereinigten Fassung: --offen mit --kontrolltext "<neuer Text>" und
 // --verboten "<alter Text>" – der alte Text darf nirgends mehr vorkommen.
+// Gesamtsperre (Fall F): --gesamt [--kontrolltext "<Text>"]. Positivkontrolle ist dann die Standdatei.
+// Alle Abrufe senden den Pfad unverändert (kein Umschreiben durch den Client), Dateien unter
+// ihrer Randadresse (…/index.html → …/). Eine 403 mit cf-mitigated zählt nie als Sperre.
 // Jeder Fehlschlag (Serverfehler, Weiterleitung, fehlende Datei, Anmeldung) endet mit Exitcode 1.
 // Anmeldung: DENKGUT_PRUEF_TOKEN (Simulation) oder CF_ACCESS_CLIENT_ID/SECRET (Testadresse).
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { argument, schalter, leseJson, schreibeJson, type Dateiliste } from './lib/werkzeuge.ts';
-import { pruefeSperrwirkung, type VorherNachweis } from './lib/sperrwirkung.ts';
+import { pruefeSperrwirkung, pruefeGesamtsperre, type VorherNachweis, type Ergebnis } from './lib/sperrwirkung.ts';
 
 const stopp = (m: string): never => { console.error('ABGEBROCHEN: ' + m); process.exit(1); };
 const basis = argument('basis') || 'http://127.0.0.1:4322';
-const fassung = argument('fassung') || stopp('--fassung <id> fehlt');
+const gesamt = schalter('gesamt');
+const fassung = gesamt ? '' : argument('fassung') || stopp('--fassung <id> fehlt (oder --gesamt)');
 const offen = schalter('offen');
 const headers: Record<string, string> = {};
 if (process.env.DENKGUT_PRUEF_TOKEN) headers['cf-access-jwt-assertion'] = process.env.DENKGUT_PRUEF_TOKEN;
 if (process.env.CF_ACCESS_CLIENT_ID) { headers['CF-Access-Client-Id'] = process.env.CF_ACCESS_CLIENT_ID; headers['CF-Access-Client-Secret'] = process.env.CF_ACCESS_CLIENT_SECRET ?? ''; }
 const verzeichnis = leseJson(resolve(argument('verzeichnis') || 'ausgabe/kontrolle/verzeichnis.json'));
 const liste = leseJson<Dateiliste>(resolve(argument('dateiliste') || 'ausgabe/kontrolle/dateiliste.json'));
+if (gesamt) {
+  let r: Ergebnis;
+  try {
+    r = await pruefeGesamtsperre({ basis, headers, dateien: liste.dateien, kontrolltexte: argument('kontrolltext') ? [argument('kontrolltext')!] : [] });
+  } catch (e) { stopp(e instanceof Error ? e.message : String(e)); process.exit(1); }
+  for (const z of r.zeilen) console.log(`${z.bewertung.padEnd(10)} ${z.art.padEnd(9)} ${String(z.status).padEnd(4)} ${z.kontrolltext ? 'TEXT ' : '     '}${z.url} ${z.quelle}`);
+  if (!r.bestanden) {
+    console.log(`\nNICHT BESTANDEN (${r.fehlschlaege.length}):`);
+    for (const f of r.fehlschlaege.slice(0, 40)) console.log('  - ' + f);
+    process.exit(1);
+  }
+  console.log(`\nBestanden: Standdatei lesbar, alle ${r.zeilen.length} Adressen eindeutig gesperrt (403, unverändert gesendet).`);
+  process.exit(0);
+}
 const vorherPfad = resolve(argument('vorher') || `.protokoll/pruefung-vorher-${fassung}.json`);
 const kontrolltexte = argument('kontrolltext') ? [argument('kontrolltext')!] : [];
 
@@ -47,8 +65,8 @@ const r = await pruefeSperrwirkung({
   basis, headers, verzeichnis: verzeichnis as never, dateien: liste.dateien.map((d) => d.pfad), fassung, kontrolltexte,
   erwartetGesperrt: !offen, vorher, vergleich, verboteneTexte: argument('verboten') ? [argument('verboten')!] : [],
 });
-for (const z of r.zeilen) console.log(`${z.bewertung.padEnd(10)} ${z.art.padEnd(9)} ${String(z.status).padEnd(4)} ${z.kontrolltext ? 'TEXT ' : '     '}${z.url} ${z.quelle}`);
-console.log(`\n${r.zeilen.length} Adressen geprüft, ${r.mitInhalt} mit Kontrolltext.`);
+for (const z of r.zeilen) console.log(`${z.bewertung.padEnd(10)} ${z.art.padEnd(9)} ${String(z.status).padEnd(4)} ${z.kontrolltext ? 'TEXT ' : '     '}${z.mitigated ? 'MITIGATED ' : ''}${z.url} ${z.quelle}`);
+console.log(`\n${r.zeilen.length} Adressen geprüft (alle unverändert gesendet), ${r.mitInhalt} mit Kontrolltext.`);
 for (const h of r.hinweise) console.log('Hinweis: ' + h);
 if (!r.bestanden) {
   console.log(`\nNICHT BESTANDEN (${r.fehlschlaege.length}):`);

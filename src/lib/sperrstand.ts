@@ -15,8 +15,13 @@ export function quelleAusUmgebung(): string {
 
 /** Adressen, für die nur die lokale Simulation gilt (Test-Domains nach RFC 2606, eigener Rechner). */
 export function istSimulationshost(host: string): boolean {
-  const h = host.toLowerCase().replace(/:\d+$/, '');
-  return h.endsWith('.invalid') || h.endsWith('.test') || h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
+  const h = host.toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
+  return h.endsWith('.invalid') || h.endsWith('.test') || h === 'localhost' || h.endsWith('.localhost') || h === '127.0.0.1' || h === '[::1]';
+}
+
+/** Host, wie ihn eine Cloudflare-Regel vergleicht: klein, ohne Schema, Port, Pfad oder Punkt am Ende. */
+export function istRegelhost(host: string): boolean {
+  return /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(host);
 }
 
 /**
@@ -117,7 +122,8 @@ export function pfadeAusAusdruck(ausdruck: string): Sperrpfad[] {
  */
 export async function ladeSperrstandCloudflare(): Promise<Sperrstand> {
   const zone = process.env.CF_ZONE_ID;
-  const token = process.env.CF_API_TOKEN_SPERRE_LESEN ?? process.env.CF_API_TOKEN;
+  // Nur das lesende Token: kein stiller Rückfall auf das Upload-Token (andere, breitere Rechte).
+  const token = process.env.CF_API_TOKEN_SPERRE_LESEN;
   if (!zone || !token) throw new Error('CF_ZONE_ID und ein lesendes API-Token fehlen. Ohne Sperrstand wird nichts gebaut.');
   const url = `${cfApi()}/zones/${zone}/rulesets/phases/http_request_firewall_custom/entrypoint`;
   const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });

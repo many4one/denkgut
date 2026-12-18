@@ -7,7 +7,7 @@
 //   Regelausdruck (src/lib/adressen.ts).
 // Die Simulation ersetzt keinen Nachweis beim Anbieter.
 import { createServer, type Server } from 'node:http';
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, extname, resolve, sep } from 'node:path';
 import { anfrageGesperrt, normalisierePfad, zonenNormalisierung, STANDPFAD } from '../../src/lib/adressen.ts';
 import { aktiveSperren, type Sperrstand } from '../../src/lib/vertrag.ts';
@@ -30,10 +30,17 @@ export interface RandOptionen {
 
 interface Antwort { status: number; headers: Record<string, string>; body: Buffer }
 
+/** Datei unter genau dieser Schreibweise (wie beim Anbieter, auch auf macOS/APFS ohne Groß-/Kleinunterscheidung). */
 function datei(wurzel: string, pfad: string): string | null {
+  const basis = resolve(wurzel);
   const ziel = resolve(wurzel, '.' + pfad);
-  if (ziel !== resolve(wurzel) && !ziel.startsWith(resolve(wurzel) + sep)) return null;
-  return existsSync(ziel) && statSync(ziel).isFile() ? ziel : null;
+  if (ziel === basis || !ziel.startsWith(basis + sep)) return null;
+  let ort = basis;
+  for (const teil of ziel.slice(basis.length + 1).split(sep)) {
+    if (!existsSync(ort) || !statSync(ort).isDirectory() || !readdirSync(ort).includes(teil)) return null;
+    ort = join(ort, teil);
+  }
+  return statSync(ort).isFile() ? ort : null;
 }
 
 function statisch(wurzel: string, rohpfad: string): Antwort {
@@ -48,16 +55,42 @@ function statisch(wurzel: string, rohpfad: string): Antwort {
       if (von && nach && !von.startsWith('#') && von === pfad) return { status: Number(code ?? 302), headers: { location: nach }, body: Buffer.alloc(0) };
     }
   }
-  let f = datei(wurzel, pfad);
-  if (f && statSync(f).isFile() && !pfad.endsWith('/')) {
-    return { status: 200, headers: { 'content-type': TYPEN[extname(f)] ?? 'application/octet-stream' }, body: readFileSync(f) };
+  // Wie Workers Static Assets: _headers und _redirects werden nie als Datei ausgeliefert.
+  // html_handling „auto-trailing-slash“ genau nach der Tabelle der Anbieter-Doku
+  // (workers/static-assets/routing/advanced/html-handling.mdx), Schreibweise exakt:
+  //   /file 200 (file.html) · /file.html, /file/, /file/index, /file/index.html → 307 /file
+  //   /folder → 307 /folder/ · /folder/ 200 (folder/index.html) · /folder.html, /folder/index, /folder/index.html → 307 /folder
+  if (pfad === '/_headers' || pfad === '/_redirects') return nichtGefunden(wurzel);
+  const weiter = (nach: string): Antwort => ({ status: 307, headers: { location: nach || '/' }, body: Buffer.alloc(0) });
+  const html = (f: string): Antwort => ({ status: 200, headers: { 'content-type': TYPEN['.html'] }, body: readFileSync(f) });
+  const hat = (p: string) => p !== '' && datei(wurzel, p) !== null;
+  for (const endung of ['/index.html', '/index']) {
+    if (pfad.endsWith(endung)) {
+      const b = pfad.slice(0, -endung.length);
+      if (hat(b + '/index.html') || hat(b + '.html')) return weiter(b);
+    }
+  }
+  if (pfad.endsWith('.html')) {
+    const b = pfad.slice(0, -'.html'.length);
+    if (hat(pfad) || hat(b + '/index.html')) return weiter(b);
   }
   if (pfad.endsWith('/')) {
-    f = datei(wurzel, pfad + 'index.html');
-    if (f) return { status: 200, headers: { 'content-type': TYPEN['.html'] }, body: readFileSync(f) };
-  } else if (datei(wurzel, pfad + '/index.html')) {
-    return { status: 307, headers: { location: pfad + '/' }, body: Buffer.alloc(0) };
+    const f = datei(wurzel, pfad + 'index.html');
+    if (f) return html(f);
+    if (pfad !== '/' && hat(pfad.slice(0, -1) + '.html')) return weiter(pfad.slice(0, -1));
+    return nichtGefunden(wurzel);
   }
+  if (!extname(pfad)) {
+    const f = datei(wurzel, pfad + '.html');
+    if (f) return html(f);
+    if (hat(pfad + '/index.html')) return weiter(pfad + '/');
+  }
+  const f = datei(wurzel, pfad);
+  if (f) return { status: 200, headers: { 'content-type': TYPEN[extname(f)] ?? 'application/octet-stream' }, body: readFileSync(f) };
+  return nichtGefunden(wurzel);
+}
+
+function nichtGefunden(wurzel: string): Antwort {
   const nf = datei(wurzel, '/404.html');
   return { status: 404, headers: { 'content-type': TYPEN['.html'] }, body: nf ? readFileSync(nf) : Buffer.from('Nicht gefunden') };
 }

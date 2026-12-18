@@ -53,13 +53,13 @@ test('Sperre von Fassung 2 macht Fassung 1 zur aktuellen zulässigen Fassung', (
 // Wertet den erzeugten Regeltext selbst aus (nur die Bausteine, die wir erzeugen),
 // damit Simulation und Cloudflare-Ausdruck nachweislich dieselbe Semantik haben.
 function werteAus(ausdruck: string, host: string, roh: string): boolean {
-  const m = /^\(http\.host eq "([^"]+)" and (?:not (.+) eq "([^"]+)"|\((.*)\))\)$/.exec(ausdruck);
+  const m = /^\(http\.host eq "([^"]+)" and (?:not \(http\.request\.uri\.path eq "([^"]+)"\)|\((.*)\))\)$/.exec(ausdruck);
   assert.ok(m, 'unbekannte Ausdrucksform: ' + ausdruck.slice(0, 80));
   if (m[1] !== host) return false;
   const dekodiert = normalisierePfad(roh);
   const kodiert = zonenNormalisierung(roh).toLowerCase();
-  if (m[2]) return dekodiert !== m[3];
-  return m[4].split(' or ').some((t) => {
+  if (m[2]) return zonenNormalisierung(roh) !== m[2];
+  return m[3].split(' or ').some((t) => {
     let x = /^starts_with\(lower\(url_decode\(http\.request\.uri\.path\)\), "([^"]+)"\)$/.exec(t);
     if (x) return dekodiert.startsWith(x[1]);
     x = /^lower\(url_decode\(http\.request\.uri\.path\)\) eq "([^"]+)"$/.exec(t);
@@ -88,10 +88,13 @@ test('Simulation und erzeugter Cloudflare-Ausdruck entscheiden gleich, auch bei 
   // Gesamtsperre: alles außer der Standdatei
   const g = cloudflareGesamtAusdruck('t.example');
   const gs: Sperre = { id: 'g', art: 'gesamt', pfade: [], seit: 'x', grund: 't' };
-  for (const roh of ['/', P, '/denkgut-stand.txt', '/DENKGUT-STAND.TXT', '/x/../denkgut-stand.txt']) {
+  for (const roh of ['/', P, '/denkgut-stand.txt', '/DENKGUT-STAND.TXT', '/x/../denkgut-stand.txt', '/%64enkgut-stand.txt', '/denkgut%2dstand.txt', '/denkgut-stand.txt/']) {
     assert.equal(anfrageGesperrt(roh, [gs]) !== null, werteAus(g, 't.example', roh), roh);
   }
   assert.equal(anfrageGesperrt('/denkgut-stand.txt', [gs]), null);
+  // Nur genau diese Schreibweise ist ausgenommen; großgeschrieben träfe sie sonst die 404-Seite
+  assert.ok(anfrageGesperrt('/DENKGUT-STAND.TXT', [gs]));
+  assert.match(g, /and not \(http\.request\.uri\.path eq "\/denkgut-stand\.txt"\)\)$/, 'Ausnahme geklammert');
 });
 
 test('Adressbuch: frühere Adressen (alter Slug, entferntes Dossier) bleiben im Verzeichnis sperrbar', () => {

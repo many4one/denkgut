@@ -176,6 +176,46 @@ Die Architektur bleibt unverändert. Das Urteil bleibt ebenfalls: Die gezielte S
 Wirkung beim Anbieter ist extern offen. Der Cloudflare-Lesepfad ist gegen eine nachgebildete API getestet,
 nicht gegen Cloudflare selbst.
 
+## Vorarbeiten V1–V9 für den Cloudflare-Versuch
+
+Der Plan [`cloudflare-versuch-plan.md`](cloudflare-versuch-plan.md) nennt in Abschnitt 3 neun Voraussetzungen im Code.
+Alle neun sind umgesetzt, und jede hat einen Test in `tests/vorarbeiten.test.ts`. Die Tests laufen gegen einen
+nachgebildeten Rand: Access vorn, dann die Sperrregeln, dann Workers Static Assets. Dazu kommen eine nachgebildete
+Regel-API und ein wrangler-Ersatz, der wirklich in die Simulation „bereitstellt“.
+
+| Nr. | Umsetzung | Alter Stand d258531 |
+|---|---|---|
+| V1 | Nachprüfung unter Randadressen (`…/` statt `…/index.html`, `x` statt `x.html`, 404-Probe, ohne `_headers`/`_redirects`) | Jeder Upload endet „unklar“ (`/404.html` 307) |
+| V2 | `pruefen:extern` nutzt dieselben Adressen, auch für die Vergleichsfassung | Fassung „FEHLT“ (307) |
+| V3 | `hochladen --leertest` und Gastprüfung vor jedem Inhalt | Inhalt ohne Access hochgeladen |
+| V4 | `pruefen:extern --gesamt` mit Standdatei als Positivkontrolle | Abbruch „--fassung fehlt“ |
+| V5 | `zustand --nicht-bereitgestellt "<Begründung>"` | kein Ausweg |
+| V6 | `zustand` prüft jede Datei, sonst „ungeprüft“ | bestätigt verworfenen Stand |
+| V7 | Rohabruf ohne Umschreiben, `%252F`, großgeschriebener Host | `fetch` normalisiert |
+| V8 | 403 außerhalb einer Sperre und 403 mit `cf-mitigated` zählen nie als Sperre | 64 Challenge-403 als „gesperrt“ |
+| V9 | `sperren` lehnt einen Simulationshost für Cloudflare ab | Regel ginge an die API |
+
+Gegen den alten Stand schlagen alle acht Tests fehl, und zwar am gemeldeten Fehler. Beim Umsetzen fielen drei weitere
+Lücken auf, die jetzt behoben sind:
+- `%252F` ergab 404 statt 403.
+- Unter Gesamtsperre lieferte `/DENKGUT-STAND.TXT` die 404-Seite, weil die Ausnahme den Pfad mit `lower(url_decode(…))` verglich.
+- Der Leertest legte `.denkgut` ohne Marke an.
+
+Eine unabhängige Gegenprüfung (drei Prüfbereiche, adversarial verifiziert) fand weitere Lücken. Alle bestätigten sind behoben:
+
+- **hoch**: Der Gastabruf wertete jede 403 als Zugangsschutz, auch eine vom Bot-Schutz (`cf-mitigated`) oder von der Gesamtsperre. Weil die WAF vor Access läuft, konnte Inhalt ohne Access hochgeladen werden. Jetzt fragt der Gastabruf `/denkgut-stand.txt` ab und zählt nur die Access-Weiterleitung oder 401.
+- **mittel**: Ein offener Versuch blieb nach jedem Neuaufbau ungeklärt, weil `zustand` eine lokale Ausgabe mit genau diesem Digest verlangte. Jetzt wird die Dateiliste je Versuch gesichert.
+- **mittel**: `zustand` ohne offenen Versuch meldete Exit 0, obwohl keine Datei geprüft war. Jetzt meldet es „ungeprüft“ mit Exit 3.
+- **mittel**: `--nicht-bereitgestellt` entschied nach einem einzigen Abruf. Jetzt sind es drei Prüfungen, als Gast und mit Service-Token.
+- **mittel**: `sperren --gesamt` verglich den Host nicht mit dem Verzeichnis und nahm einen Host mit Großbuchstaben, Port oder Punkt am Ende an.
+- **mittel**: `--gesamt` prüfte keinen großgeschriebenen Host.
+- **gering**: `DENKGUT_TEST_RAND` wirkte ohne Testlauf.
+- **gering**: Der Leertest prüfte das Ziel nicht selbst.
+- **gering**: Die Simulation wich in vier Zeilen von der Tabelle `auto-trailing-slash` ab, und die Schreibweise hing vom Dateisystem ab.
+- **gering**: Der Plan nannte noch den alten Ausdruck.
+
+Jede dieser Korrekturen hat eine Gegenprobe. Macht man sie einzeln rückgängig, schlägt genau der zugehörige Test fehl.
+
 ## Restrisiken
 
 1. **Der Anbieter ist nicht erprobt.** Offen sind:
@@ -213,7 +253,11 @@ nicht gegen Cloudflare selbst.
     weil er Textauszüge aller Fassungen enthält. Ein eigener Feed je Fassung ist in A0 offen.
 12. **Standdatei bei Cloudflare**: Unter der Gesamtsperre nimmt die Regel die Standdatei nur nach dem Pfad aus. Ob sie
     nur einen Digest enthält, prüft allein die Simulation; echt sichern das `bauen` und `hochladen`.
-    `zustand --ziel cloudflare` liest nur die Standdatei; die volle Prüfung der Dateien macht `hochladen`.
+    `zustand --ziel cloudflare` prüft die Dateien mit der beim Upload gesicherten Dateiliste (`.protokoll/dateilisten/`).
+    Fehlt sie, meldet es „ungeprüft“ und bestätigt nichts.
+15. **Gastabruf und Access im strikten Modus**: Als Anmeldung gelten nur die Weiterleitung zu Access und 401. Liefert Access
+    im Versuch eine 403, besteht der Leertest nicht. Das ist gewollt, denn eine 403 kann auch von der WAF stammen. Es muss
+    dann im Versuch geklärt werden.
 13. **Regeln nach einer Adressänderung**: Weil jede gezielte Regel alle Sperrpfade ihrer Fassung abdecken muss,
     stoppt der Aufbau nach einem Slug-Wechsel, bis die Regel mit dem Ausdruck aus dem neuen Notfallblatt ersetzt ist.
 14. **Adressbuch fehlt**: Ohne eingechecktes Adressbuch baut `bauen` nach einem früheren Aufbau nur mit
@@ -228,11 +272,16 @@ nicht gegen Cloudflare selbst.
 
 ## Nachweise
 
-- `npm test`: 66 Tests, 66 bestanden. Enthalten sind Paket, Adressen, Ausgabe mit Gegenbeweisen, Abnahme A–F mit D2
-  und der Bereinigung als Fassung f3, Oberfläche (Desktop und schmal, nur Tastatur, Kontrast) und die 15 Gegenproben
-  zur externen Prüfung (`tests/korrekturen.test.ts`).
+- `npm test`: 80 Tests, 80 bestanden. Enthalten sind:
+  - Paket, Adressen und Ausgabe mit Gegenbeweisen;
+  - Abnahme A–F mit D2 und der Bereinigung als Fassung f3;
+  - Oberfläche (Desktop und schmal, nur Tastatur, Kontrast);
+  - die 15 Gegenproben zur externen Prüfung (`tests/korrekturen.test.ts`);
+  - 14 Tests zu den Vorarbeiten V1–V9 und zur Gegenprüfung (`tests/vorarbeiten.test.ts`).
+- Die acht V-Tests gegen den alten Stand d258531: alle fehlgeschlagen. Die sechs Gegenproben der Gegenprüfung: Jede
+  Korrektur, einzeln rückgängig gemacht, lässt genau ihren Test fehlschlagen.
 - Dieselben 15 Gegenproben gegen den alten Stand 8ae85e7 (inhaltsgleich mit e06509d): 15 fehlgeschlagen, jeweils an der
   Zusicherung zum gemeldeten Fehler. Beispiele: Befund 1 „Nichts gelöscht“ fehlt, Befund 4 liefert „ALTER TEXT“ statt des
   bereinigten, Befund 5 zählt 500er nicht als Fehlschlag, Befund 6 lädt mit manipulierter Standdatei hoch.
-- `npm run typen` (`astro check`): 0 Fehler, 0 Warnungen, 0 Hinweise.
+- `tsc --noEmit` ohne Fehler; `npm run typen` (`astro check`): 0 Fehler, 0 Warnungen, 0 Hinweise.
 - Demo-Pfad und Bedienung: [`README.md`](../README.md). Entscheidungen: [`ENTSCHEIDUNGEN.md`](ENTSCHEIDUNGEN.md).

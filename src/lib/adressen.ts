@@ -297,12 +297,13 @@ function erstelleVerzeichnis(
 //
 // Zwei Stufen, beide hier nachgebildet:
 // 1. Zonen-Normalisierung von Cloudflare („Normalize incoming URLs“, Typ
-//    „Cloudflare“, Standard einer Zone): Rückstriche → Schrägstrich, doppelte
+//    „Cloudflare“; Standard einer Zone ist laut Doku „RFC-3986“, ohne Rückstrich und
+//    doppelte Schrägstriche – im Versuch messen): Rückstriche → Schrägstrich, doppelte
 //    Schrägstriche zusammenfassen, Punktsegmente auflösen, nur „unreservierte“
 //    Zeichen (A–Z a–z 0–9 - . _ ~) dekodieren, übrige Kodierungen groß schreiben.
 //    ANNAHME, beim Anbieter zu bestätigen (extern offen).
 // 2. Regelausdruck: lower(url_decode(http.request.uri.path)) mit starts_with/eq,
-//    dazu ein Schutz gegen kodierte Trennzeichen (%2F, %5C, %2E), die erst durch
+//    dazu ein Schutz gegen kodierte Trennzeichen (%2F, %5C, %2E, doppelt kodiert %25…), die erst durch
 //    url_decode entstehen und sonst an der Präfixprüfung vorbeiführen könnten.
 
 const UNRESERVIERT = /^[A-Za-z0-9\-._~]$/;
@@ -340,7 +341,8 @@ export function normalisierePfad(roh: string): string {
 }
 
 /** Kodierte Trennzeichen im (normalisierten, noch kodierten) Pfad. */
-export const KODIERTE_TRENNER = ['%2f', '%5c', '%2e'];
+// %25: doppelt kodierte Zeichen (z. B. %252F), die ein weiteres Dekodieren zu Trennern machen könnte.
+export const KODIERTE_TRENNER = ['%2f', '%5c', '%2e', '%25'];
 export function hatKodierteTrenner(roh: string): boolean {
   const n = zonenNormalisierung(roh).toLowerCase();
   return KODIERTE_TRENNER.some((k) => n.includes(k));
@@ -366,7 +368,7 @@ export function anfrageGesperrt(pfad: string, sperren: Sperre[]): Sperre | null 
   for (const s of sperren) {
     if (s.aufgehoben) continue;
     if (s.art === 'gesamt') {
-      if (normalisierePfad(pfad) === STANDPFAD) continue;
+      if (zonenNormalisierung(pfad) === STANDPFAD) continue;
       return s;
     }
     if (s.pfade.some((sp) => pfadTrifft(pfad, sp))) return s;
@@ -393,7 +395,10 @@ export function cloudflareAusdruck(host: string, pfade: Sperrpfad[]): string {
 }
 
 export function cloudflareGesamtAusdruck(host: string): string {
-  return `(http.host eq "${host}" and not lower(url_decode(http.request.uri.path)) eq "${STANDPFAD}")`;
+  // Ausnahme nur für genau diese Schreibweise (nach Zonen-Normalisierung, ohne lower/url_decode):
+  // Die Auslieferung unterscheidet Groß- und Kleinschreibung; jede andere Form träfe sonst die 404-Seite.
+  // Geklammert, weil der Vorrang von „not“ gegenüber „eq“ in der Doku nicht belegt ist.
+  return `(http.host eq "${host}" and not (http.request.uri.path eq "${STANDPFAD}"))`;
 }
 
 /**

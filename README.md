@@ -75,7 +75,10 @@ Dann <http://127.0.0.1:4321/> öffnen.
 | `npm run sim -- status \| zweitgeraet \| zurueckrollen --version <id>` | Simulation: Stand, Notfallkopie, alte Bereitstellung |
 | `npm run ziel:simulieren` | simuliertes Testziel unter <http://127.0.0.1:4322/> (aktive Version, Sperren, Cache) |
 | `npm run pruefen:extern -- --basis <url> --fassung <id> --kontrolltext "<Text>" --offen` | vor der Sperre: Lesbarkeit und Kontrolltext belegen (Vorher-Nachweis) |
-| `npm run pruefen:extern -- --basis <url> --fassung <id> --vergleich <id> --vergleich-text "<Text>"` | nach der Sperre: jede vorher lesbare Datei und jede Variante eindeutig 403, Vergleichsfassung lesbar |
+| `npm run pruefen:extern -- --basis <url> --fassung <id> --vergleich <id> --vergleich-text "<Text>"` | nach der Sperre: jede vorher lesbare Datei und jede Variante eindeutig 403 (ohne `cf-mitigated`), Vergleichsfassung lesbar |
+| `npm run pruefen:extern -- --basis <url> --gesamt --kontrolltext "<Text>"` | Gesamtsperre prüfen: Standdatei als Positivkontrolle, alles andere eindeutig 403 |
+| `npm run hochladen -- --ziel cloudflare --leertest` | Cloudflare-Versuch, erster Schritt: leeren Ordner bereitstellen und belegen, dass ein Gast nur die Anmeldung sieht |
+| `npm run zustand -- --ziel cloudflare --nicht-bereitgestellt "<Name, Begründung>"` | gescheiterte Erstbereitstellung klären, wenn die Testadresse nicht antwortet |
 | `npm test` | alle automatischen Tests (≈ 2–3 Minuten) |
 | `npm run typen` | Typprüfung |
 

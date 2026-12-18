@@ -17,7 +17,7 @@ try {
 } catch (e) {
   console.error(`ABGEBROCHEN: ${e instanceof Error ? e.message : e}`); process.exit(1);
 }
-if (!quelle.startsWith('datei:')) { console.error('Bei Cloudflare die Regel bewusst im Dashboard deaktivieren (nicht löschen). Hier wird nichts aufgehoben.'); process.exit(1); }
+if (!quelle.startsWith('datei:')) { console.error('Bei Cloudflare die Regel bewusst im Dashboard deaktivieren (nicht löschen), nur bei einer irrtümlichen Sperre. Hier wird nichts aufgehoben.\nDanach PFLICHT: Cache der Testzone leeren (Purge Everything, in einer geteilten Zone nur Purge by Hostname) und die Adresse mit „npm run pruefen:extern“ prüfen. Ob der Cache bei Static Assets je Bereitstellung getrennt ist, ist beim Anbieter nicht belegt.'); process.exit(1); }
 const datei = quelle.slice(6);
 const stand = ladeSperrstandDatei(datei);
 const s = stand.sperren.find((x) => x.id === id);

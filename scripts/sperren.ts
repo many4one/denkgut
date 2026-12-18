@@ -5,7 +5,7 @@
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { argument, schalter, leseJson, schreibeJson, jetzt } from './lib/werkzeuge.ts';
-import { ladeSperrstandDatei, quelleFuerSperrbefehl, bekannterHost, istFehlenderEinstieg, REGEL_KENNUNG, cfApi } from '../src/lib/sperrstand.ts';
+import { ladeSperrstandDatei, quelleFuerSperrbefehl, istSimulationshost, istRegelhost, bekannterHost, istFehlenderEinstieg, REGEL_KENNUNG, cfApi } from '../src/lib/sperrstand.ts';
 import { cloudflareAusdruck, cloudflareGesamtAusdruck } from '../src/lib/adressen.ts';
 import type { Sperre, Sperrpfad } from '../src/lib/vertrag.ts';
 import { SPERRFORMAT } from '../src/lib/vertrag.ts';
@@ -49,6 +49,27 @@ try {
 } catch (e) {
   console.error(`ABGEBROCHEN: ${e instanceof Error ? e.message : e}`);
   process.exit(1);
+}
+// Eine Regel an Cloudflare muss den echten Testhost treffen. Ein Simulationshost (aus einem
+// Simulations-Verzeichnis) ergäbe eine Regel, die nichts sperrt – und eine falsche Erfolgsmeldung.
+if (quelle === 'cloudflare') {
+  if (!process.env.DENKGUT_TEST_HOST) {
+    console.error('ABGEBROCHEN: Für eine Sperre bei Cloudflare DENKGUT_TEST_HOST setzen (der Host aus dem Notfallblatt). Ohne benannten Host wird nichts gesperrt.');
+    process.exit(1);
+  }
+  if (istSimulationshost(host)) {
+    console.error(`ABGEBROCHEN: Host „${host}“ ist ein Simulationshost. Eine Regel dafür sperrt bei Cloudflare nichts. Verzeichnis der Testadresse verwenden.`);
+    process.exit(1);
+  }
+  if (!istRegelhost(host)) {
+    console.error(`ABGEBROCHEN: Host „${host}“ ist keine reine Testadresse (nur Kleinbuchstaben, ohne Schema, Port, Pfad oder Punkt am Ende). Eine Regel dafür träfe die Testadresse nicht.`);
+    process.exit(1);
+  }
+  // Auch die Gesamtsperre gegen ein vorhandenes Verzeichnis einer echten Adresse abgleichen.
+  if (verzeichnisHost && !istSimulationshost(verzeichnisHost) && verzeichnisHost !== host) {
+    console.error(`ABGEBROCHEN: DENKGUT_TEST_HOST (${host}) und Verzeichnis (${verzeichnisHost}) nennen verschiedene Hosts. Eine Regel für den falschen Host sperrt nichts.`);
+    process.exit(1);
+  }
 }
 if (quelle.startsWith('datei:')) {
   const datei = quelle.slice(6);
