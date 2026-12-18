@@ -154,8 +154,10 @@ Gegenprüfung widerlegt.
    ab, aber nur, wenn es eingecheckt ist und das Notfallblatt aktuell gehalten wird.
 6. **Das Protokoll ist lokal.** Bei Cloudflare ersetzt die Zustandsabfrage am Ziel das gemeinsame Protokoll. Einen
    gleichzeitigen Upload von Mac und CI verhindert nur die Concurrency-Gruppe der CI, nicht der Mac.
-7. **Git-Verlauf**: Der erste Commit des Repositorys (vor A0) trägt als Autor-E-Mail einen
-   lokalen Rechnernamen. Vor einer Veröffentlichung des Repositorys sollte der Verlauf geprüft werden.
+7. **Git-Verlauf**: Der erste Commit des Repositorys (vor A0) trug als Autor-E-Mail einen lokalen
+   Rechnernamen. Er wurde mit der GitHub-noreply-Adresse neu geschrieben. GitHub kann den alten Commit
+   über den geschlossenen Pull Request #1 noch eine Zeit lang zeigen. Ganz entfernen kann ihn nur der
+   GitHub-Support.
    In A0-Code, Tests, erzeugten Dateien und PDF-Metadaten wurden keine vertraulichen Angaben gefunden.
    Die PDF-Metadaten enthalten nur Titel, „HeadlessChrome“ und „Skia“.
 8. Die **PDF-Lesezeichen** wiederholen teils die erste Überschrift einer Seite. Das ist ein kosmetischer Fehler und noch offen.
