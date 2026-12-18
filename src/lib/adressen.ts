@@ -42,8 +42,22 @@ export interface Plan {
   nichtVeroeffentlicht: { fassung: string; grund: string }[];
 }
 
-export function gesperrteFassungen(s: Sperrstand): Set<string> {
-  return new Set(aktiveSperren(s).filter((x) => x.art === 'gezielt' && x.fassung).map((x) => x.fassung as string));
+/**
+ * Gesperrte Fassungen: genannt in einer aktiven gezielten Sperre ODER deren eigener
+ * Adressbereich von den Pfaden einer aktiven Sperre getroffen wird. So wirkt auch eine
+ * Regel mit falscher oder veralteter Kennung, deren Ausdruck den Bereich sperrt.
+ */
+export function gesperrteFassungen(s: Sperrstand, paket?: Paket): Set<string> {
+  const aktiv = aktiveSperren(s).filter((x) => x.art === 'gezielt');
+  const g = new Set(aktiv.filter((x) => x.fassung).map((x) => x.fassung as string));
+  if (paket) {
+    const eigene: [string, string][] = [
+      ...paket.werke.flatMap((w) => w.fassungen.map((f) => [f.id, fassungsPraefix(w, f)] as [string, string])),
+      ...paket.sammlungen.flatMap((sa) => sa.fassungen.map((f) => [f.id, sammlungsPraefix(sa, f)] as [string, string])),
+    ];
+    for (const [id, praefix] of eigene) if (aktiv.some((x) => x.pfade.some((sp) => pfadTrifft(praefix, sp)))) g.add(id);
+  }
+  return g;
 }
 
 // ---- Adressbuch: alle jemals vergebenen Adressbereiche je Fassung ----
@@ -98,7 +112,7 @@ export function pruefeAdressbuch(x: unknown): Adressbuch {
 }
 
 export function erstellePlan(paket: Paket, sperrstand: Sperrstand, adressbuch: Adressbuch = leeresAdressbuch()): Plan {
-  const gesperrt = gesperrteFassungen(sperrstand);
+  const gesperrt = gesperrteFassungen(sperrstand, paket);
   const gesamtsperre = aktiveSperren(sperrstand).some((x) => x.art === 'gesamt');
   const nichtVeroeffentlicht: Plan['nichtVeroeffentlicht'] = [];
 
@@ -120,13 +134,13 @@ export function erstellePlan(paket: Paket, sperrstand: Sperrstand, adressbuch: A
   const sammlungen: Plan['sammlungen'] = [];
   for (const s of paket.sammlungen) {
     const frei = s.fassungen.filter((sf) => {
-      if (gesperrt.has(sf.id)) {
-        nichtVeroeffentlicht.push({ fassung: sf.id, grund: 'externe Sperre aktiv' });
-        return false;
-      }
       const t = sf.teile.find((t) => gesperrt.has(t.fassung));
       if (t) {
         nichtVeroeffentlicht.push({ fassung: sf.id, grund: `enthält gesperrte Fassung ${t.fassung}; kein stiller Austausch` });
+        return false;
+      }
+      if (gesperrt.has(sf.id)) {
+        nichtVeroeffentlicht.push({ fassung: sf.id, grund: 'externe Sperre aktiv' });
         return false;
       }
       return true;

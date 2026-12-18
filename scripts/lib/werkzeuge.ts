@@ -1,6 +1,7 @@
 // Gemeinsame Hilfen der Skripte: Dateien, Prüfsummen, Chromium, Pagefind-Inhalt.
-import { readdirSync, statSync, readFileSync, existsSync, writeFileSync, mkdirSync, appendFileSync } from 'node:fs';
-import { join, relative, dirname } from 'node:path';
+import { readdirSync, statSync, readFileSync, existsSync, writeFileSync, mkdirSync, appendFileSync, rmSync, lstatSync } from 'node:fs';
+import { join, relative, dirname, resolve, sep, parse as pfadTeile } from 'node:path';
+import { homedir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { sha256 } from '../../src/lib/hash.ts';
@@ -29,6 +30,40 @@ export function dateiliste(site: string): Dateiliste {
     .map((d) => ({ pfad: d.pfad, bytes: d.inhalt.length, sha256: sha256(d.inhalt) }));
   const digest = sha256(dateien.map((d) => `${d.pfad}\t${d.bytes}\t${d.sha256}`).join('\n'));
   return { format: 'denkgut-a0/dateiliste/v1', digest, dateien };
+}
+
+// ---- Sicheres Löschen erzeugter Ordner ------------------------------------
+// Ordner, die die Skripte neu anlegen (Ausgabe, Simulationsziel, Arbeitsordner),
+// werden nur gelöscht, wenn sie nachweislich von uns stammen. Eine falsch gesetzte
+// Umgebungsvariable (z. B. DENKGUT_AUSGABE=.) darf nie das Projekt oder einen
+// fremden Ordner löschen.
+export const MARKE = '.denkgut-erzeugt';
+export const PROJEKT = resolve(import.meta.dirname, '..', '..');
+
+/** Prüft, ob ein Ordner als erzeugter Ordner gelöscht oder neu angelegt werden darf. Wirft sonst. */
+export function pruefeErzeugtenOrdner(ordner: string, erlaubteInhalte: (string | RegExp)[] = []): string {
+  const p = resolve(ordner);
+  const geschuetzt = [pfadTeile(p).root, homedir(), PROJEKT, process.cwd()].map((x) => resolve(x));
+  const istVorfahrOderGleich = (x: string) => x === p || x.startsWith(p.endsWith(sep) ? p : p + sep);
+  if (geschuetzt.some(istVorfahrOderGleich)) {
+    throw new Error(`Ordner „${p}“ enthält das Projekt, das Arbeitsverzeichnis oder den Benutzerordner. Nichts gelöscht. Bitte einen eigenen Ausgabeordner wählen.`);
+  }
+  if (!existsSync(p)) return p;
+  if (lstatSync(p).isSymbolicLink() || !lstatSync(p).isDirectory()) throw new Error(`„${p}“ ist kein gewöhnlicher Ordner. Nichts gelöscht.`);
+  const inhalt = readdirSync(p);
+  if (inhalt.length === 0 || inhalt.includes(MARKE)) return p;
+  // Ältere Ausgaben ohne Marke: nur wenn ausschließlich bekannte Einträge darin liegen.
+  if (erlaubteInhalte.length && inhalt.every((n) => erlaubteInhalte.some((e) => (typeof e === 'string' ? e === n : e.test(n))))) return p;
+  throw new Error(`Ordner „${p}“ stammt nicht erkennbar von Denkgut (keine Marke ${MARKE}). Nichts gelöscht.`);
+}
+
+/** Löscht einen erzeugten Ordner (nach Prüfung) und legt ihn mit Marke neu an. */
+export function erneuereErzeugtenOrdner(ordner: string, erlaubteInhalte: (string | RegExp)[] = []): string {
+  const p = pruefeErzeugtenOrdner(ordner, erlaubteInhalte);
+  rmSync(p, { recursive: true, force: true });
+  mkdirSync(p, { recursive: true });
+  writeFileSync(join(p, MARKE), 'Von Denkgut erzeugt; darf beim nächsten Lauf ersetzt werden.\n');
+  return p;
 }
 
 export function schreibeJson(pfad: string, wert: unknown) {

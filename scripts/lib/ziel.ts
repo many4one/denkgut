@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, readFileSync } from
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { alleDateien, dateiliste, leseJson, schreibeJson, STANDDATEI } from './werkzeuge.ts';
+import { alleDateien, dateiliste, leseJson, schreibeJson, STANDDATEI, pruefeErzeugtenOrdner } from './werkzeuge.ts';
 
 export const SIM_ZIEL = resolve(process.env.DENKGUT_SIM_ZIEL ?? '.sim/ziel');
 
@@ -54,10 +54,11 @@ export function lokalZustand(): Zielstand {
   const stand = join(ordner, STANDDATEI);
   const tatsaechlich = dateiliste(ordner).digest;
   const behauptet = existsSync(stand) ? readFileSync(stand, 'utf8').trim() : null;
-  return {
-    erreichbar: true, version: v, digest: tatsaechlich,
-    hinweis: behauptet === tatsaechlich ? 'Standdatei und Dateien stimmen überein' : 'Standdatei fehlt oder weicht von den Dateien ab',
-  };
+  // Nur ein in sich stimmiger Stand gilt als Digest; sonst bestätigt nichts diesen Stand.
+  if (behauptet !== tatsaechlich) {
+    return { erreichbar: true, version: v, digest: `abweichend:${tatsaechlich}`, hinweis: 'Standdatei fehlt oder weicht von den ausgelieferten Dateien ab' };
+  }
+  return { erreichbar: true, version: v, digest: tatsaechlich, hinweis: 'Standdatei und Dateien stimmen überein' };
 }
 
 // ---- Cloudflare (extern offen) ----------------------------------------------
@@ -82,6 +83,7 @@ export function cloudflareHochladen(site: string, host: string, version: string,
   rmSync(kopie, { recursive: true, force: true });
   cpSync(site, kopie, { recursive: true });
   if (dateiliste(kopie).digest !== digest) throw new Error('Kopie für den Upload weicht vom freigegebenen Digest ab.');
+  if (readFileSync(join(kopie, STANDDATEI), 'utf8') !== digest + '\n') throw new Error('Standdatei der Kopie weicht vom freigegebenen Digest ab.');
   const konfig = cloudflareKonfiguration(kopie, host);
   const r = spawnSync('npx', ['--yes', 'wrangler@4.176.0', 'deploy', '--config', konfig, '--message', `denkgut ${version}`], { stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`wrangler deploy endete mit Status ${r.status}`);
@@ -108,5 +110,5 @@ export async function cloudflareZustand(host: string, stichproben: { pfad: strin
 }
 
 export function zielLeeren() {
-  rmSync(SIM_ZIEL, { recursive: true, force: true });
+  rmSync(pruefeErzeugtenOrdner(SIM_ZIEL, ['aktiv.json', 'versionen', 'leer']), { recursive: true, force: true });
 }

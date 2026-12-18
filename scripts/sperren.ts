@@ -5,7 +5,7 @@
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { argument, schalter, leseJson, schreibeJson, jetzt } from './lib/werkzeuge.ts';
-import { ladeSperrstandDatei, quelleAusUmgebung, REGEL_KENNUNG } from '../src/lib/sperrstand.ts';
+import { ladeSperrstandDatei, quelleAusUmgebung, REGEL_KENNUNG, cfApi } from '../src/lib/sperrstand.ts';
 import { cloudflareAusdruck, cloudflareGesamtAusdruck } from '../src/lib/adressen.ts';
 import type { Sperre, Sperrpfad } from '../src/lib/vertrag.ts';
 import { SPERRFORMAT } from '../src/lib/vertrag.ts';
@@ -51,7 +51,7 @@ if (quelle.startsWith('datei:')) {
   // Nicht gegen einen echten Anbieter erprobt (extern offen).
   const zone = process.env.CF_ZONE_ID, token = process.env.CF_API_TOKEN_SPERRE;
   if (!zone || !token || !host) { console.error('CF_ZONE_ID, CF_API_TOKEN_SPERRE und Host nötig. Alternative: Ausdruck aus dem Notfallblatt im Dashboard eintragen.'); process.exit(1); }
-  const api = `https://api.cloudflare.com/client/v4/zones/${zone}/rulesets/phases/http_request_firewall_custom/entrypoint`;
+  const api = `${cfApi()}/zones/${zone}/rulesets/phases/http_request_firewall_custom/entrypoint`;
   const h = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
   const r = await fetch(api, { headers: h });
   const regel = {
@@ -71,7 +71,7 @@ if (quelle.startsWith('datei:')) {
   } else {
     const rulesetId = ((await r.json()) as { result: { id: string } }).result.id;
     // Fügt genau eine Regel hinzu; bestehende Regeln bleiben unverändert.
-    antwort = await fetch(`https://api.cloudflare.com/client/v4/zones/${zone}/rulesets/${rulesetId}/rules`, { method: 'POST', headers: h, body: JSON.stringify(regel) });
+    antwort = await fetch(`${cfApi()}/zones/${zone}/rulesets/${rulesetId}/rules`, { method: 'POST', headers: h, body: JSON.stringify(regel) });
   }
   if (!antwort.ok) { console.error(`Cloudflare lehnt ab: ${antwort.status} ${await antwort.text()}`); process.exit(1); }
   console.log(`Cloudflare-Regel für ${sperre.id} gesetzt. Wirkung jetzt von außen prüfen.`);

@@ -6,8 +6,33 @@ import { SPERRFORMAT, type Sperre, type Sperrpfad, type Sperrstand } from './ver
 
 export const REGEL_KENNUNG = 'denkgut-sperre';
 
+/** Basis der Cloudflare-API. Nur Tests setzen DENKGUT_CF_API auf eine lokale Nachbildung. */
+export const cfApi = () => process.env.DENKGUT_CF_API ?? 'https://api.cloudflare.com/client/v4';
+
 export function quelleAusUmgebung(): string {
   return process.env.DENKGUT_SPERRSTAND ?? 'datei:.sim/extern/sperrstand.json';
+}
+
+/** Adressen, für die nur die lokale Simulation gilt (Test-Domains nach RFC 2606, eigener Rechner). */
+export function istSimulationshost(host: string): boolean {
+  const h = host.toLowerCase().replace(/:\d+$/, '');
+  return h.endsWith('.invalid') || h.endsWith('.test') || h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
+}
+
+/**
+ * Sperrstandquelle für ein Ziel: Für Cloudflare und für jede echte Adresse gilt
+ * ausschließlich der Sperrstand bei Cloudflare. Eine abweichende Einstellung bricht ab,
+ * statt still die lokale Simulation zu fragen.
+ */
+export function quelleFuerZiel(ziel: 'lokal' | 'cloudflare', host: string): string {
+  const gesetzt = process.env.DENKGUT_SPERRSTAND;
+  if (ziel === 'cloudflare' || !istSimulationshost(host)) {
+    if (gesetzt !== undefined && gesetzt !== 'cloudflare') {
+      throw new Error(`Für ${ziel === 'cloudflare' ? 'das Ziel Cloudflare' : `die Adresse ${host}`} gilt nur der Sperrstand bei Cloudflare; DENKGUT_SPERRSTAND=${gesetzt} ist hier unzulässig.`);
+    }
+    return 'cloudflare';
+  }
+  return quelleAusUmgebung();
 }
 
 export function pruefeSperrstand(s: unknown): Sperrstand {
@@ -68,7 +93,7 @@ export async function ladeSperrstandCloudflare(): Promise<Sperrstand> {
   const zone = process.env.CF_ZONE_ID;
   const token = process.env.CF_API_TOKEN_SPERRE_LESEN ?? process.env.CF_API_TOKEN;
   if (!zone || !token) throw new Error('CF_ZONE_ID und ein lesendes API-Token fehlen. Ohne Sperrstand wird nichts gebaut.');
-  const url = `https://api.cloudflare.com/client/v4/zones/${zone}/rulesets/phases/http_request_firewall_custom/entrypoint`;
+  const url = `${cfApi()}/zones/${zone}/rulesets/phases/http_request_firewall_custom/entrypoint`;
   const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
   // Noch kein Einstiegsregelsatz → keine Regeln. Nur bei genau dieser Fehlermeldung (extern offen).
   if (r.status === 404) {
@@ -77,22 +102,51 @@ export async function ladeSperrstandCloudflare(): Promise<Sperrstand> {
     throw new Error(`Cloudflare antwortet mit 404 (${t.slice(0, 120)}). Ohne Sperrstand wird nichts gebaut.`);
   }
   if (!r.ok) throw new Error(`Cloudflare antwortet mit ${r.status}. Ohne Sperrstand wird nichts gebaut.`);
-  const body = (await r.json()) as { result?: { rules?: { description?: string; expression: string; enabled?: boolean; action: string }[] } };
+  const body = (await r.json()) as { result?: { rules?: CfRegel[] } };
+  return sperrstandAusRegeln(body.result?.rules ?? []);
+}
+
+export interface CfRegel { id?: string; description?: string; expression: string; enabled?: boolean; action: string }
+
+/** Ausdrücklich zu übergehende fremde Regeln (Kennungen, kommagetrennt), z. B. eine vorhandene Ratenbegrenzung. */
+const fremdeRegeln = () => new Set((process.env.DENKGUT_FREMDE_REGELN ?? '').split(',').map((x) => x.trim()).filter(Boolean));
+
+/**
+ * Übersetzt die Regeln der Phase in einen Sperrstand – fehlersicher: Jede aktive
+ * Regel, die nicht eindeutig als Denkgut-Sperre lesbar ist, stoppt den Aufbau,
+ * statt übersehen zu werden. Eine Regel mit Pfaden, aber ohne bekannte Fassung,
+ * wirkt über ihre Pfade (siehe erstellePlan).
+ */
+export function sperrstandAusRegeln(regeln: CfRegel[]): Sperrstand {
   const sperren: Sperre[] = [];
-  for (const regel of body.result?.rules ?? []) {
-    const d = regel.description ?? '';
-    if (!d.startsWith(REGEL_KENNUNG) || regel.action !== 'block') continue;
-    // Beschreibung: denkgut-sperre|<id>|<art>|<fassung>|<seit>
-    const [, id, art, fassung, seit] = d.split('|');
+  const unklar: string[] = [];
+  for (const regel of regeln) {
     if (regel.enabled === false) continue;
-    sperren.push({
-      id,
-      art: art === 'gesamt' ? 'gesamt' : 'gezielt',
-      fassung: fassung || undefined,
-      pfade: art === 'gesamt' ? [] : pfadeAusAusdruck(regel.expression),
-      seit,
-      grund: 'aus Cloudflare-Regel gelesen',
-    });
+    if (regel.id && fremdeRegeln().has(regel.id)) continue;
+    const d = (regel.description ?? '').trim();
+    const nenne = `Regel ${regel.id ?? '?'} („${d || 'ohne Beschreibung'}“, Aktion ${regel.action})`;
+    if (!d.startsWith(REGEL_KENNUNG + '|')) { unklar.push(`${nenne}: keine Denkgut-Beschreibung`); continue; }
+    if (regel.action !== 'block') { unklar.push(`${nenne}: Aktion muss „block“ sein`); continue; }
+    // Beschreibung: denkgut-sperre|<id>|<art>|<fassung>|<seit>
+    const [, id, art, fassung, seit] = d.split('|').map((x) => x?.trim());
+    if (!id || (art !== 'gesamt' && art !== 'gezielt')) { unklar.push(`${nenne}: Kennung oder Art fehlt`); continue; }
+    if (art === 'gesamt') {
+      sperren.push({ id, art: 'gesamt', pfade: [], seit: seit || 'unbekannt', grund: 'aus Cloudflare-Regel gelesen' });
+      continue;
+    }
+    if (!fassung) { unklar.push(`${nenne}: gezielte Sperre ohne Fassung`); continue; }
+    const pfade = pfadeAusAusdruck(regel.expression);
+    if (pfade.length === 0) { unklar.push(`${nenne}: Ausdruck enthält keine lesbaren Pfade`); continue; }
+    sperren.push({ id, art: 'gezielt', fassung: fassung || undefined, pfade, seit: seit || 'unbekannt', grund: 'aus Cloudflare-Regel gelesen' });
+  }
+  if (unklar.length) {
+    throw new Error(
+      'Nicht eindeutig lesbare Regeln in der Firewall der Testzone – Aufbau gestoppt, damit keine Sperre übersehen wird:\n  - ' +
+      unklar.join('\n  - ') +
+      '\nBeschreibung im Format „denkgut-sperre|<Kennung>|gezielt|<Fassung>|<Datum>“ bzw. „…|gesamt||<Datum>“ ergänzen (siehe Notfallblatt) ' +
+      'oder eine wirklich fremde Regel mit DENKGUT_FREMDE_REGELN=<Regelkennung> ausdrücklich übergehen.',
+    );
   }
   return pruefeSperrstand({ format: SPERRFORMAT, sperren });
 }
+

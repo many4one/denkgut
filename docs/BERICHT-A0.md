@@ -1,6 +1,6 @@
 # Bericht Denkgut A0
 
-Stand: 18. Dezember 2026 · Branch `claude/a0-prototyp` · nur erfundene Daten
+Stand: 18. Dezember 2026, nach der externen Prüfung · Branch `claude/a0-prototyp` · nur erfundene Daten
 
 ## Kernfrage und Urteil
 
@@ -135,6 +135,29 @@ Bewusst nicht geändert: Die Änderungserklärung von f2 nennt den „Kontrollsa
 Bezeichnung. Diese Erklärung ist redaktioneller Text der Folgefassung; der Befund wurde in der
 Gegenprüfung widerlegt.
 
+## Externe Prüfung von e06509d: sechs Befunde
+
+Eine externe Prüfung (Codex, auf dem Mac der Betreiberin) fand sechs Fehler. Alle sechs habe ich
+unabhängig nachgestellt, und alle sechs ließen sich bestätigen. Vier davon traten in einer Wegwerfkopie
+tatsächlich auf. Zwei waren aus Code und Anleitung eindeutig belegt. Die Korrekturen sind mit Gegenproben in
+`tests/korrekturen.test.ts` abgesichert; jede Gegenprobe stellt den gemeldeten Fehlerfall nach.
+Die ausführliche Prüfdatei lag auf dem Mac und war in dieser Umgebung nicht lesbar. Grundlage waren
+die sechs zusammengefassten Befunde.
+
+| # | Befund | Bestätigt durch | Korrektur | Gegenprobe |
+|---|---|---|---|---|
+| 1 | 🔴 `DENKGUT_AUSGABE=.` löscht das ganze Projekt | Nachstellung: Kopie war danach leer | Aufbau löscht nur Ordner, die leer sind, die Marke `.denkgut-erzeugt` tragen oder nur bekannte Erzeugnisse enthalten. Nie gelöscht werden Wurzel, Benutzerordner, Projekt, Arbeitsverzeichnis, ein Vorfahr davon oder ein symbolischer Link. Die Prüfung läuft, bevor irgendetwas gelöscht wird. | Prüffunktion lehnt `/`, Benutzerordner, Projekt und Elternordner ab, ohne zu löschen. Der echte Aufbau mit `.` und `daten` endet mit Fehler, das Projekt bleibt unversehrt. Ordner außerhalb der Kopie bekommt der Test nie. |
+| 2 | 🔴 Cloudflare-Upload fragt die lokale Simulation | Code und Anleitung: `DENKGUT_SPERRSTAND` war nicht gesetzt, Upload las `.sim` | Für das Ziel Cloudflare und für jede echte Adresse gilt nur noch der Sperrstand bei Cloudflare; jede andere Quelle wird abgelehnt. Fehlen Zone oder Lesetoken, wird nicht gebaut. Hochgeladen wird nur ein Stand, der mit dem Cloudflare-Sperrstand gebaut wurde. | Nachgebildete Cloudflare-API: Eine Gesamtsperre dort stoppt den Upload, obwohl die Simulation leer ist. Eine ausdrücklich gesetzte Simulationsquelle wird abgelehnt. Ein lokal gebauter Stand wird nicht hochgeladen. |
+| 3 | 🟠 Manuelle Sperre wird beim nächsten Aufbau übersehen | Code: Regeln ohne Denkgut-Beschreibung wurden still übergangen; das Notfallblatt nannte die Beschreibung nur für die Gesamtsperre | Eine aktive Regel, die nicht eindeutig lesbar ist, stoppt den Aufbau. Das gilt für Regeln ohne Denkgut-Beschreibung, mit anderer Aktion als „block“ und für gezielte Regeln ohne Fassung. Bekannte fremde Regeln trägt man in `DENKGUT_FREMDE_REGELN` ein. Eine vertippte Fassung sperrt trotzdem, weil der Aufbau den Adressbereich aus dem Ausdruck liest. Das Notfallblatt nennt je Fassung die fertige Beschreibung. | Vier Arten unklarer Regeln stoppen. Eine vertippte Fassung sperrt Fassung 1 und das Dossier trotzdem. Die Beschreibung aus dem Notfallblatt wird vom Aufbau richtig gelesen. |
+| 4 | 🔴 Nach dem Entsperren kommt alter Text aus dem Cache | Nachstellung: 200 aus dem Cache, alter Text | Simulation: Der Zwischenspeicher gilt je Bereitstellung. `entsperren` verweigert, solange die aktive Bereitstellung noch Dateien im gesperrten Bereich hat; `--wieder-veroeffentlichen` macht das zu einer bewussten Entscheidung. Danach ist der Cache-Purge eine Pflichtanweisung. Anleitung und Notfallblatt geben die Reihenfolge vor: bereinigt neu bauen, hochladen, prüfen, entsperren, Cache leeren, alte Adresse prüfen. | Sperren, Entsperren-Versuch wird verweigert, bereinigt hochladen, entsperren. Artikel, PDF und Dossier liefern danach 404 ohne alten Text. |
+| 5 | 🔴 79 Serverfehler, trotzdem „bestanden“ | Nachstellung: 65 Adressen mit 500, offen = 0 | Bei erwarteter Sperre zählt nur eine 403 ohne Kontrolltext. 5xx, 404, Weiterleitungen und Anmeldung zählen als Fehlschlag. Ohne geprüfte Adressen gibt es keinen Nachweis. Ein unlesbares PDF bricht die Prüfung nicht mehr ab. | Nachgebildeter Rand mit 500, 503, 404, 302 und 200: alle als Fehlschlag gezählt; nur 403 besteht. Ohne Positivkontrolle gibt es keinen Nachweis. |
+| 6 | 🟠 Veränderte Standdatei wird akzeptiert | Nachstellung: Upload „bestätigt“ | Die Standdatei muss vor dem Upload genau den freigegebenen Digest tragen, lokal und in der Cloudflare-Kopie. Beim Zustand zählt nicht mehr der Inhalt der Standdatei, sondern der Digest der tatsächlich ausgelieferten Dateien. | Eine manipulierte Standdatei stoppt den Upload, und nichts wird übertragen. Eine am Ziel veränderte Standdatei zeigt „abweichend“. |
+
+Die Architektur bleibt unverändert.
+Das Urteil bleibt ebenfalls: Die gezielte Sperre ist lokal nachgewiesen, die Wirkung beim Anbieter ist extern offen.
+Der Cloudflare-Lesepfad (Befunde 2 und 3) ist jetzt gegen eine nachgebildete API getestet, aber nicht gegen
+Cloudflare selbst.
+
 ## Restrisiken
 
 1. **Der Anbieter ist nicht erprobt.** Offen sind:
@@ -144,7 +167,8 @@ Gegenprüfung widerlegt.
    - wie lange eine Regel braucht, bis sie wirkt;
    - wie sich die API bei einem fehlenden Einstiegsregelsatz verhält.
 
-   Die Cloudflare-Pfade in `sperren`, `sperrstand` und `ziel` sind ungetestet.
+   Die Cloudflare-Pfade in `sperren` und `ziel` sind ungetestet. Das Lesen des Sperrstands und der Abbruch
+   des Uploads sind gegen eine nachgebildete API getestet.
 2. **Keine reine Sperrrolle**: Die Vertretung könnte auch Regeln löschen (siehe Rollen).
 3. **wrangler** wird zur Laufzeit über `npx` geladen, also mit fester Version, aber außerhalb der Lockfile. Seine
    Abhängigkeiten laufen mit den Upload-Zugängen. Vor dem Echtbetrieb sollte es als fest gepinnte devDependency eingebunden werden.
@@ -160,7 +184,13 @@ Gegenprüfung widerlegt.
    GitHub-Support.
    In A0-Code, Tests, erzeugten Dateien und PDF-Metadaten wurden keine vertraulichen Angaben gefunden.
    Die PDF-Metadaten enthalten nur Titel, „HeadlessChrome“ und „Skia“.
-8. Die **PDF-Lesezeichen** wiederholen teils die erste Überschrift einer Seite. Das ist ein kosmetischer Fehler und noch offen.
+8. **Zwischenspeicher nach dem Entsperren**: Die Simulation hält den Cache je Bereitstellung getrennt. Ob Cloudflare
+   das ebenso tut, ist nicht belegt. Deshalb ist „Purge Everything“ nach jedem Entsperren Pflicht, und
+   `entsperren` sagt das ausdrücklich. Ein vergessener Purge könnte alten Text bis zum Ablauf der Cache-Zeit
+   wieder ausliefern. Das gehört in den externen Versuch.
+9. **Fremde Regeln in der Zone**: Jede aktive Regel ohne Denkgut-Beschreibung stoppt den Aufbau, bis sie in
+   `DENKGUT_FREMDE_REGELN` eingetragen ist. Diese Liste ist bewusst eine Ausnahme und muss gepflegt werden.
+10. Die **PDF-Lesezeichen** wiederholen teils die erste Überschrift einer Seite. Das ist ein kosmetischer Fehler und noch offen.
 
 ## Kosten
 
@@ -171,7 +201,7 @@ Gegenprüfung widerlegt.
 
 ## Nachweise
 
-- `npm test`: 51 Tests, 51 bestanden. Enthalten sind Paket, Adressen, Ausgabe mit Gegenbeweisen, Abnahme A–F mit D2
-  und Oberfläche (Desktop und schmal, nur Tastatur, Kontrast).
+- `npm test`: 58 Tests, 58 bestanden. Enthalten sind Paket, Adressen, Ausgabe mit Gegenbeweisen, Abnahme A–F mit D2,
+  Oberfläche (Desktop und schmal, nur Tastatur, Kontrast) und die sieben Gegenproben zur externen Prüfung.
 - `npm run typen` (`astro check`): 0 Fehler, 0 Warnungen, 0 Hinweise.
 - Demo-Pfad und Bedienung: [`README.md`](../README.md). Entscheidungen: [`ENTSCHEIDUNGEN.md`](ENTSCHEIDUNGEN.md).

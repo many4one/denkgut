@@ -15,5 +15,5 @@ const verzeichnis = leseJson(resolve(argument('verzeichnis') || 'ausgabe/kontrol
 const liste = leseJson<Dateiliste>(resolve(argument('dateiliste') || 'ausgabe/kontrolle/dateiliste.json'));
 const r = await pruefeSperrwirkung({ basis, headers, verzeichnis: verzeichnis as never, dateien: liste.dateien.map((d) => d.pfad), fassung, kontrolltexte: argument('kontrolltext') ? [argument('kontrolltext')!] : [], erwartetGesperrt: !schalter('offen') });
 for (const z of r.zeilen) console.log(`${z.bewertung.padEnd(10)} ${String(z.status).padEnd(4)} ${z.kontrolltext ? 'TEXT ' : '     '}${z.url} ${z.quelle}`);
-console.log(`\n${r.zeilen.length} Adressen geprüft, ${r.offen} offen oder nur Anmeldung, ${r.mitInhalt} mit Kontrolltext.`);
+console.log(`\n${r.zeilen.length} Adressen geprüft, ${r.offen} offen, unklar (kein 403) oder nur Anmeldung, ${r.mitInhalt} mit Kontrolltext.`);
 process.exit(schalter('offen') ? 0 : r.offen ? 1 : 0);

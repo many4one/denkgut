@@ -1,7 +1,7 @@
 // Prüft von außen, ob eine Sperre wirkt: alle Dateien im Adressbereich der
 // Fassung und ihrer Sammlungen, Nebenformen der Adressen, geteilte Ausgaben.
 // Eine Antwort ohne Inhalt (Anmeldung) zählt nicht als Sperrnachweis.
-export interface Pruefzeile { url: string; status: number; quelle: string; kontrolltext: boolean; bewertung: 'gesperrt' | 'OFFEN' | 'erreichbar' | 'login' | 'info' }
+export interface Pruefzeile { url: string; status: number; quelle: string; kontrolltext: boolean; bewertung: 'gesperrt' | 'OFFEN' | 'UNKLAR' | 'erreichbar' | 'login' | 'info' }
 
 interface Verzeichnis { fassungen: { fassung: string; direkt: string[]; abgeleitet: { praefix: string }[]; frueher?: string[]; geteilt: { pfad: string; art: string }[]; sperrpfade_gezielt: ({ praefix: string } | { genau: string })[] }[] }
 
@@ -42,6 +42,7 @@ export async function pruefeSperrwirkung(o: {
     for (const v of varianten(p)) urls.add(v);
   }
   for (const sp of e.sperrpfade_gezielt) if ('genau' in sp) urls.add(sp.genau);
+  if (o.erwartetGesperrt && urls.size === 0) throw new Error(`Für ${o.fassung} wurden keine Adressen gefunden; ohne geprüfte Adressen kein Sperrnachweis.`);
   const zeilen: Pruefzeile[] = [];
   for (const u of urls) {
     const r = await fetch(o.basis + u, { headers: o.headers, redirect: 'manual' });
@@ -52,18 +53,20 @@ export async function pruefeSperrwirkung(o: {
       const { pdfText } = await import('./ausgabepruefung.ts');
       const tmp = (await import('node:os')).tmpdir() + `/dg-pruef-${zeilen.length}.pdf`;
       (await import('node:fs')).writeFileSync(tmp, body);
-      text = await pdfText(tmp);
+      // Kein lesbares PDF: Rohtext behalten. Die Antwort ist 200 und zählt damit ohnehin als offen.
+      try { text = await pdfText(tmp); } catch { /* unlesbar */ }
     }
     const norm = text.replace(/\s+/g, '');
     const kontrolltext = o.kontrolltexte.some((k) => norm.includes(k.replace(/\s+/g, '')));
     const quelle = r.headers.get('x-sim-quelle') ?? r.headers.get('cf-mitigated') ?? '';
-    const bewertung: Pruefzeile['bewertung'] =
-      r.status === 401 || (r.status === 302 && (r.headers.get('location') ?? '').includes('cdn-cgi/access')) ? 'login'
-      : r.status === 403 ? 'gesperrt'
-      : r.status >= 300 && r.status < 400 ? 'info'
-      : r.status === 200 || kontrolltext ? (o.erwartetGesperrt ? 'OFFEN' : 'erreichbar')
-      : 'info';
+    // Erwartet gesperrt: NUR eine 403 gilt als Sperre. Alles andere (Serverfehler, 404,
+    // Weiterleitung, Anmeldung) ist kein Nachweis und zählt als Fehlschlag.
+    // Erwartet offen: 200 ist erreichbar; Varianten dürfen weiterleiten oder fehlen.
+    const login = r.status === 401 || (r.status === 302 && (r.headers.get('location') ?? '').includes('cdn-cgi/access'));
+    const bewertung: Pruefzeile['bewertung'] = o.erwartetGesperrt
+      ? (r.status === 403 && !kontrolltext ? 'gesperrt' : login ? 'login' : r.status === 200 || kontrolltext ? 'OFFEN' : 'UNKLAR')
+      : (login ? 'login' : r.status === 200 || kontrolltext ? 'erreichbar' : 'info');
     zeilen.push({ url: u, status: r.status, quelle, kontrolltext, bewertung });
   }
-  return { zeilen, offen: zeilen.filter((z) => z.bewertung === 'OFFEN' || z.bewertung === 'login').length, mitInhalt: zeilen.filter((z) => z.kontrolltext).length };
+  return { zeilen, offen: zeilen.filter((z) => z.bewertung === 'OFFEN' || z.bewertung === 'login' || z.bewertung === 'UNKLAR').length, mitInhalt: zeilen.filter((z) => z.kontrolltext).length };
 }

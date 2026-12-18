@@ -89,10 +89,14 @@ export function starteRand(o: RandOptionen, port = 0): Promise<{ server: Server;
       if (s) return senden({ status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: Buffer.from('Gesperrt.') }, `sperre:${s.id}`);
     }
     // 3. Zwischenspeicher
-    const schluessel = normalisierePfad(roh) + '|' + roh;
+    // Schlüssel enthält die aktive Bereitstellung: Nach einem Wechsel (neuer Upload,
+    // Rückrollen) liefert der Zwischenspeicher nie Inhalte einer anderen Version aus.
+    // Beim Anbieter ist das eine Annahme; deshalb nach jedem Entsperren den Cache leeren.
+    const wurzel = o.wurzel();
+    const schluessel = wurzel + '|' + normalisierePfad(roh) + '|' + roh;
     if (o.zwischenspeicher && cache.has(schluessel)) return senden(cache.get(schluessel)!, 'cache');
     // 4. Statische Dateien (nach der angenommenen Zonen-Normalisierung)
-    const a = statisch(o.wurzel(), zonenNormalisierung(roh));
+    const a = statisch(wurzel, zonenNormalisierung(roh));
     if (o.zwischenspeicher && a.status === 200) cache.set(schluessel, a);
     senden(a, 'ursprung');
   });

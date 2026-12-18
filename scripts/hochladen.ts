@@ -2,17 +2,18 @@
 // benannte Testziel. Jeder Versuch wird protokolliert; ein unklarer Versuch
 // blockiert weitere Uploads bis zur Zustandsprüfung.
 import { resolve, join } from 'node:path';
-import { existsSync } from 'node:fs';
-import { dateiliste, leseJson, jetzt, argument, schalter } from './lib/werkzeuge.ts';
-import { ladeSperrstandCloudflare, ladeSperrstandSync, quelleAusUmgebung } from '../src/lib/sperrstand.ts';
-import { aktiveSperren, type Sperrstand } from '../src/lib/vertrag.ts';
+import { existsSync, readFileSync } from 'node:fs';
+import { dateiliste, leseJson, jetzt, argument, schalter, STANDDATEI } from './lib/werkzeuge.ts';
+import { ladeSperrstandCloudflare, ladeSperrstandSync, quelleFuerZiel } from '../src/lib/sperrstand.ts';
+import { aktiveSperren, SPERRFORMAT, type Sperrstand } from '../src/lib/vertrag.ts';
+import { pfadTrifft } from '../src/lib/adressen.ts';
 import { lokalHochladen, lokalZustand, cloudflareHochladen, cloudflareZustand } from './lib/ziel.ts';
 import { offenerVersuch, schreibe } from './lib/protokoll.ts';
 
 const AUSGABE = resolve(process.env.DENKGUT_AUSGABE ?? 'ausgabe');
 const site = join(AUSGABE, 'site');
 const ziel = argument('ziel') || 'lokal';
-const stopp = (m: string) => { console.error('ABGEBROCHEN: ' + m); process.exit(1); };
+const stopp = (m: string): never => { console.error('ABGEBROCHEN: ' + m); process.exit(1); };
 
 if (ziel !== 'lokal' && ziel !== 'cloudflare') stopp(`Unbekanntes Ziel „${ziel}“.`);
 const offen = offenerVersuch();
@@ -24,13 +25,31 @@ const freigabe = leseJson<{ ziel: string; host?: string; digest: string; fassung
 if (freigabe.ziel !== ziel) stopp(`Freigabe gilt für „${freigabe.ziel}“, nicht für „${ziel}“.`);
 const liste = dateiliste(site);
 if (liste.digest !== freigabe.digest) stopp('Die Dateien weichen vom freigegebenen Stand ab.');
+// Die Standdatei ist nicht Teil des Digests, behauptet ihn aber: sie muss genau ihn enthalten.
+const standPfad = join(site, STANDDATEI);
+const stand = existsSync(standPfad) ? readFileSync(standPfad, 'utf8') : null;
+if (stand !== liste.digest + '\n') stopp(`Standdatei ${STANDDATEI} fehlt oder weicht vom freigegebenen Digest ab.`);
 
-// Unmittelbar vor dem Upload: aktuelle Sperren erneut prüfen
-const quelle = quelleAusUmgebung();
-const sperrstand: Sperrstand = quelle === 'cloudflare' ? await ladeSperrstandCloudflare() : ladeSperrstandSync(quelle);
+// Unmittelbar vor dem Upload: aktuelle Sperren erneut prüfen – bei Cloudflare immer dort.
+let quelle = '';
+let sperrstand: Sperrstand = { format: SPERRFORMAT, sperren: [] };
+try {
+  quelle = quelleFuerZiel(ziel as 'lokal' | 'cloudflare', freigabe.host ?? '');
+  sperrstand = quelle === 'cloudflare' ? await ladeSperrstandCloudflare() : ladeSperrstandSync(quelle);
+} catch (e) {
+  stopp(`Sperrstand nicht feststellbar: ${e instanceof Error ? e.message : e}`);
+}
+const aufbauQuelle = leseJson<{ sperrstand_quelle?: string }>(join(AUSGABE, 'kontrolle', 'aufbau.json')).sperrstand_quelle;
+if (ziel === 'cloudflare' && aufbauQuelle !== 'cloudflare') stopp(`Der Aufbau hat den Sperrstand aus „${aufbauQuelle}“ gelesen, nicht von Cloudflare. Mit DENKGUT_BASIS_URL der Testadresse neu bauen.`);
 const aktiv = aktiveSperren(sperrstand);
-const betroffen = aktiv.filter((s) => s.art === 'gezielt' && s.fassung && freigabe.fassungen.includes(s.fassung));
-if (betroffen.length) stopp(`Ausgabe enthält inzwischen gesperrte Fassungen (${betroffen.map((s) => s.fassung).join(', ')}). Neu bauen.`);
+// Betroffen ist eine freigegebene Fassung, wenn die Sperre sie nennt ODER ihren Adressbereich trifft
+// (eine Regel mit falscher Kennung, aber richtigem Ausdruck sperrt trotzdem).
+const verz = leseJson<{ fassungen: { fassung: string; direkt: string[] }[] }>(join(AUSGABE, 'kontrolle', 'verzeichnis.json'));
+const betroffen = aktiv.filter((s) => s.art === 'gezielt' && (
+  (s.fassung && freigabe.fassungen.includes(s.fassung)) ||
+  verz.fassungen.some((v) => freigabe.fassungen.includes(v.fassung) && v.direkt.some((d) => s.pfade.some((sp) => pfadTrifft(d, sp))))
+));
+if (betroffen.length) stopp(`Ausgabe enthält inzwischen gesperrte Fassungen (${betroffen.map((s) => s.fassung ?? s.id).join(', ')}). Neu bauen.`);
 if (aktiv.some((s) => s.art === 'gesamt') && !schalter('trotz-gesamtsperre')) stopp('Gesamtsperre aktiv. Upload nur mit --trotz-gesamtsperre (Auslieferung bleibt gesperrt).');
 
 // Host nur aus der Freigabe; Abweichungen von Aufbau oder erwartetem Testziel stoppen.

@@ -33,11 +33,22 @@ dass Gastzugriffe auf die Testadresse **und alle Nebenadressen** an der Anmeldun
 ## Schritt 2 · Testauftritt hochladen
 
 ```bash
-export DENKGUT_BASIS_URL=https://$DENKGUT_TEST_HOST
+export DENKGUT_BASIS_URL=https://$DENKGUT_TEST_HOST   # echte Adresse ⇒ Sperrstand nur von Cloudflare
 npm run bauen
 npm run bestaetigen -- --ziel cloudflare
 npm run hochladen -- --ziel cloudflare --erstbereitstellung   # nur beim allerersten Upload
 ```
+
+Für eine echte Adresse und für `--ziel cloudflare` lesen `bauen` und `hochladen` den Sperrstand
+**immer** bei Cloudflare (`CF_ZONE_ID`, `CF_API_TOKEN_SPERRE_LESEN`), nie die lokale Simulation.
+Ein anders gesetztes `DENKGUT_SPERRSTAND` bricht ab, und ein mit der Simulation gebauter Stand
+wird nicht zu Cloudflare hochgeladen.
+
+Der Aufbau stoppt auch bei jeder aktiven Regel der Phase, die nicht eindeutig als Denkgut-Sperre
+beschrieben ist. So wird eine im Dashboard von Hand angelegte Sperre nie übersehen. Eine wirklich
+fremde Regel wird nur übergangen, wenn ihre Kennung ausdrücklich in `DENKGUT_FREMDE_REGELN` steht.
+Eine Regel mit vertippter Fassungskennung, aber dem richtigen Ausdruck sperrt die Fassung trotzdem,
+weil ihr Ausdruck den Adressbereich trifft.
 
 `hochladen` erzeugt `.denkgut/wrangler.generated.jsonc` (Workers Static Assets,
 `auto-trailing-slash`, `404-page`, eigene Domain als Route) und ruft
@@ -60,7 +71,7 @@ npm run pruefen:extern -- --basis https://$DENKGUT_TEST_HOST --fassung werk-stan
 2. Mac ausschalten oder vollständig vom Netz trennen.
 3. Auf dem zweiten Gerät im Dashboard: Security → WAF → Custom rules → neue Regel,
    Ausdruck aus dem Notfallblatt („Gezielt“ für `werk-standmitteilung-f1`), Aktion **Block**,
-   Beschreibung `denkgut-sperre|s-<datum>|gezielt|werk-standmitteilung-f1|<datum>`.
+   Beschreibung genau wie im Notfallblatt, z. B. `denkgut-sperre|s-20270110-0930|gezielt|werk-standmitteilung-f1|2027-01-10`.
 4. Zeit bis zur Wirkung notieren. Vom zweiten Gerät mit angemeldetem Browser
    Artikel, PDF, Dossier, Übernahme, `_pagefind`-Dateien und Feed abrufen.
 5. Nach dem Einschalten des Macs: `npm run pruefen:extern -- --basis … --fassung werk-standmitteilung-f1`
@@ -71,14 +82,20 @@ zurückrollen und erneut prüfen, auch die „früheren Adressen“ aus dem Verz
 **Fall F**: Gesamtsperre mit dem Ausdruck aus dem Notfallblatt. Er sperrt alles außer der
 Standdatei `/denkgut-stand.txt`, die nur einen Digest enthält, damit ein Upload klärbar bleibt.
 
+**Wiederherstellen (zu Fall B/D)**: Erst bereinigt neu bauen und hochladen. Dann die Regel deaktivieren,
+nicht löschen. Danach **den Cache der Zone leeren** (Purge Everything) und die frühere Adresse prüfen:
+Sie darf den alten Text nicht mehr zeigen, sondern nur noch 404.
+
 `pruefen:extern` ruft zuerst eine offene Kontrolladresse ab (`/ueber/`). Liefert sie nicht 200,
-bricht die Prüfung ab, weil eine 403 sonst auch von Access stammen könnte.
+bricht die Prüfung ab, weil eine 403 sonst auch von Access stammen könnte. Als Sperre zählt nur
+eine 403. Serverfehler, 404, Weiterleitungen und Anmeldeseiten gelten als Fehlschlag.
 
 ## Zu prüfende Annahmen
 
 | Annahme | Warum wichtig |
 | --- | --- |
 | WAF-Regeln greifen vor Cache und vor Workers Static Assets | sonst liefern zwischengespeicherte Kopien weiter aus |
+| Nach einem neuen Upload, Rückrollen oder Entsperren liefert der Rand keine zwischengespeicherte Kopie einer anderen Version aus | Die Simulation trennt den Zwischenspeicher je Bereitstellung. Beim Anbieter ist das unbestätigt, deshalb nach dem Entsperren den Cache leeren. |
 | `lower()` und `url_decode()` sind im gewählten Tarif in Custom Rules erlaubt | sonst umgehen Groß-/Kleinschreibung oder Kodierung die Sperre |
 | Die Zone normalisiert eingehende URLs (Typ „Cloudflare“: Rückstrich, doppelte Schrägstriche, Punktsegmente, unreservierte Zeichen) | Die Simulation bildet genau das nach. Kodierte Trennzeichen (`%2F`, `%5C`, `%2E`) sperrt die Regel zusätzlich pauschal. |
 | Fehlender Einstiegsregelsatz liefert 404 mit „entrypoint“ | `sperren` legt ihn dann per PUT an, und der Aufbau wertet ihn als „keine Regeln“. |

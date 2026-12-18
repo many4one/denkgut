@@ -95,6 +95,9 @@ Paket ──prüfen──► Aufbau ──► ausgabe/site  ──Vorschau──
   abgeleiteten und geteilten Ausgaben, fertige Cloudflare-Regelausdrücke und das
   Notfallblatt. Kontrollangaben gelangen nicht in die Website. Mit
   `DENKGUT_AUSGABE=/pfad/außerhalb/von/git` liegt die Ausgabe außerhalb des Repositorys.
+  Ersetzt wird nur ein Ordner, den Denkgut selbst angelegt hat (Marke `.denkgut-erzeugt`) oder
+  der leer ist. Das Projekt, seine Elternordner, der Benutzerordner und fremde Ordner werden nie
+  gelöscht; der Aufbau bricht dann vorher ab.
 - **Vorschau, Prüfung und Übertragung** sind getrennte Befehle. Der Upload verweigert:
   ohne Bestätigung, bei verändertem Dateisatz, bei anderem Ziel, wenn eine
   ausgelieferte Fassung inzwischen gesperrt ist, bei Gesamtsperre und solange ein
@@ -135,11 +138,16 @@ Cloudflare-Ausdruck für eine WAF-Regel mit Aktion „Block“. Siehe
 gesperrte Fassungen und alle Sammlungen mit ihnen weg. Ohne erreichbaren
 Sperrstand wird nichts gebaut.
 
-**Wiederherstellen**: erst neu bauen und prüfen, dann bewusst aufheben:
+**Wiederherstellen**: erst bereinigt neu bauen, hochladen und prüfen, dann bewusst aufheben:
 
 ```bash
 npm run entsperren -- --sperre <id> --freigabe "Name, Datum, Begründung"
 ```
+
+`entsperren` verweigert, solange die aktive Bereitstellung noch Dateien im gesperrten Bereich
+enthält, weil Aufheben sie sofort wieder ausliefern würde. Wer das ausdrücklich will, setzt
+`--wieder-veroeffentlichen`. Nach jedem Aufheben ist der Zwischenspeicher am Rand zu leeren
+(bei Cloudflare: Purge Everything). Danach die frühere Adresse prüfen.
 
 Aufgehobene Sperren bleiben mit Vermerk im Sperrstand. Eine Gesamtsperre aufheben
 lässt frühere gezielte Sperren bestehen.

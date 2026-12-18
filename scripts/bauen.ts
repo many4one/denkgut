@@ -1,14 +1,14 @@
 // Lokaler Aufbau: Paket prüfen → Sperrstand abrufen → Astro → PDF → Suchindex je
 // Fassung → Ausgabeprüfung → eigenständiger Ausgabeordner mit Dateiliste,
 // Verzeichnis und Notfallblatt. Bricht bei jeder Abweichung ab.
-import { rmSync, mkdirSync, renameSync, writeFileSync, existsSync, cpSync, readFileSync } from 'node:fs';
-import { join, resolve, relative, dirname } from 'node:path';
+import { rmSync, renameSync, writeFileSync, existsSync, cpSync, readFileSync } from 'node:fs';
+import { join, resolve, relative, dirname, sep } from 'node:path';
 import { ladePaket, paketPfad } from '../src/lib/laden.ts';
 import { pruefePaket, berichtText } from '../src/lib/pruefung.ts';
-import { ladeSperrstandCloudflare, ladeSperrstandSync, quelleAusUmgebung } from '../src/lib/sperrstand.ts';
+import { ladeSperrstandCloudflare, ladeSperrstandSync, quelleFuerZiel } from '../src/lib/sperrstand.ts';
 import { erstellePlan, fassungsPraefix, fassungsPdf, sammlungsPraefix, sammlungsPdf, cloudflareAusdruck, cloudflareGesamtAusdruck, adressbuchErgaenzen, pruefeAdressbuch, leeresAdressbuch, type Adressbuch } from '../src/lib/adressen.ts';
 import { aktiveSperren, type Sperrstand } from '../src/lib/vertrag.ts';
-import { fuehreAus, schreibeJson, dateiliste, starteChromium, jetzt, STANDDATEI } from './lib/werkzeuge.ts';
+import { fuehreAus, schreibeJson, dateiliste, starteChromium, jetzt, STANDDATEI, erneuereErzeugtenOrdner, pruefeErzeugtenOrdner } from './lib/werkzeuge.ts';
 import { starteRand } from './lib/rand.ts';
 import { pruefeAusgabe, pruefeDruckvorlage } from './lib/ausgabepruefung.ts';
 import { userInfo, hostname } from 'node:os';
@@ -21,6 +21,15 @@ const BASIS = process.env.DENKGUT_BASIS_URL ?? 'https://denkgut-test.invalid';
 const HOST = new URL(BASIS).host;
 
 async function main() {
+  // Vor allem anderen: Ausgabe- und Arbeitsordner dürfen nur erzeugte Ordner sein.
+  try {
+    pruefeErzeugtenOrdner(AUSGABE, ['site', 'kontrolle']);
+    pruefeErzeugtenOrdner(ARBEIT, ['dist', 'sperrstand-beim-aufbau.json', 'wrangler.generated.jsonc', /^upload-/]);
+    if (AUSGABE === ARBEIT || AUSGABE.startsWith(ARBEIT + sep) || ARBEIT.startsWith(AUSGABE + sep)) throw new Error('Ausgabe- und Arbeitsordner dürfen sich nicht überschneiden.');
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  }
   console.log('1/7 Paket prüfen');
   const pfad = paketPfad();
   const { paket, ordner } = ladePaket(pfad);
@@ -29,10 +38,10 @@ async function main() {
   if (!pr.ok) process.exit(1);
 
   console.log('2/7 Sperrstand abrufen (ohne Sperrstand kein Aufbau)');
-  const quelle = quelleAusUmgebung();
+  // Für eine echte Adresse gilt nur der Sperrstand bei Cloudflare, nie die Simulation.
+  const quelle = quelleFuerZiel('lokal', HOST);
   const sperrstand: Sperrstand = quelle === 'cloudflare' ? await ladeSperrstandCloudflare() : ladeSperrstandSync(quelle);
-  rmSync(ARBEIT, { recursive: true, force: true });
-  mkdirSync(ARBEIT, { recursive: true });
+  erneuereErzeugtenOrdner(ARBEIT, ['dist', 'sperrstand-beim-aufbau.json', 'wrangler.generated.jsonc', /^upload-/]);
   const schnappschuss = join(ARBEIT, 'sperrstand-beim-aufbau.json');
   schreibeJson(schnappschuss, sperrstand);
   // Adressbuch: jede je vergebene Adresse bleibt sperrbar (auch nach Slug-Wechsel und Rückrollen).
@@ -136,8 +145,7 @@ async function main() {
   console.log('7/7 Ausgabeordner schreiben');
   const liste = dateiliste(dist);
   writeFileSync(join(dist, STANDDATEI), liste.digest + '\n');
-  rmSync(AUSGABE, { recursive: true, force: true });
-  mkdirSync(AUSGABE, { recursive: true });
+  erneuereErzeugtenOrdner(AUSGABE, ['site', 'kontrolle']);
   renameSync(dist, join(AUSGABE, 'site'));
   const kontrolle = join(AUSGABE, 'kontrolle');
   schreibeJson(join(kontrolle, 'dateiliste.json'), liste);
