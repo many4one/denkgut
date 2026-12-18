@@ -1,0 +1,32 @@
+---
+import Seite from '../layouts/Seite.astro';
+import { ladeStand } from '../lib/laden.ts';
+import { fassungsPraefix, sammlungsPraefix } from '../lib/adressen.ts';
+import { datumDe } from '../lib/darstellung.ts';
+const { plan } = ladeStand();
+const artikel = plan.artikel.filter((a) => a.aktuell);
+const dossiers = plan.sammlungen.filter((s) => s.aktuell);
+---
+<Seite titel="Start" aktuell="/">
+  <p class="dachzeile">Schwerpunkt (Test)</p>
+  <h1>Formulierungen im Musterentwurf</h1>
+  <p class="untertitel">Eine kleine, frei erfundene Testbibliothek für den Versuch A0: Lesen, Belege prüfen, übernehmen und sperren.</p>
+  <h2>Neue Veröffentlichungen</h2>
+  <ul class="karten">
+    {artikel.map((a) => (
+      <li class="karte">
+        <p class="dachzeile">Kompakt · Fassung {a.fassung.nummer} · {datumDe(a.fassung.datum)}</p>
+        <h3><a href={fassungsPraefix(a.werk, a.fassung)}>{a.fassung.titel}</a></h3>
+      </li>
+    ))}
+    {dossiers.map((d) => (
+      <li class="karte">
+        <p class="dachzeile">Dossier · Fassung {d.fassung.nummer} · {datumDe(d.fassung.datum)}</p>
+        <h3><a href={sammlungsPraefix(d.sammlung, d.fassung)}>{d.fassung.titel}</a></h3>
+      </li>
+    ))}
+  </ul>
+  {artikel.length + dossiers.length === 0 && <p>Derzeit sind keine Veröffentlichungen verfügbar.</p>}
+  <h2>Mitwirken und Unterstützen</h2>
+  <p>Im Versuch A0 gibt es keine Formulare, keine Konten und keine Zahlungen. Diese Funktionen folgen in späteren Stufen.</p>
+</Seite>

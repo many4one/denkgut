@@ -1,0 +1,30 @@
+// Notfallblatt für das zweite Gerät: ohne Mac und ohne Repository nutzbar.
+// Enthält nur Kennungen, Titel, Adressbereiche und fertige Regelausdrücke.
+interface V {
+  host: string;
+  erstellt: string;
+  fassungen: { fassung: string; titel: string; veroeffentlicht: boolean; direkt: string[]; abgeleitet: { fassung: string; praefix: string }[]; geteilt: { pfad: string; art: string; beschreibung: string }[]; cloudflare_gezielt: string; cloudflare_streng: string }[];
+  gesamtsperre: { cloudflare: string };
+}
+
+export function notfallblatt(v: V): string {
+  const z: string[] = [];
+  z.push(`# Notfallblatt Denkgut A0 (fiktiver Test)`, '');
+  z.push(`Stand: ${v.erstellt} · Testadresse: ${v.host}`, '');
+  z.push('Dieses Blatt gehört auf das zweite Gerät, zum Beispiel in einen Passwortmanager. Es enthält keine Zugangsdaten.', '');
+  z.push('## Gesamten Testauftritt sperren', '');
+  z.push('Cloudflare-Dashboard → Zone → Security → WAF → Custom rules → Regel „denkgut-sperre|gesamt…“ anlegen oder aktivieren → Aktion **Block** → Ausdruck:', '');
+  z.push('```', v.gesamtsperre.cloudflare, '```', '');
+  z.push('Beschreibung der Regel: `denkgut-sperre|<id>|gesamt||<Datum>` (damit der nächste Aufbau die Sperre liest).', '');
+  z.push('## Eine Fassung gezielt sperren', '');
+  z.push('Gezielt sperrt den Adressbereich der Fassung, alle Sammlungen mit dieser Fassung und den Feed (Textauszug). „Streng“ sperrt zusätzlich Seiten, die nur Titel und Link zeigen, darunter die Startseite.', '');
+  for (const f of v.fassungen) {
+    z.push(`### ${f.titel}`, '', `Kennung: \`${f.fassung}\` · im letzten Aufbau veröffentlicht: ${f.veroeffentlicht ? 'ja' : 'nein'}`, '');
+    z.push(`- Direkt: ${f.direkt.join(', ')}`);
+    if (f.abgeleitet.length) z.push(`- Abgeleitet: ${f.abgeleitet.map((a) => `${a.praefix} (${a.fassung})`).join(', ')}`);
+    z.push(`- Geteilt: ${f.geteilt.map((g) => `${g.pfad} (${g.art})`).join(', ')}`, '');
+    z.push('Gezielt:', '```', f.cloudflare_gezielt, '```', 'Streng:', '```', f.cloudflare_streng, '```', '');
+  }
+  z.push('## Danach', '', '1. Von außen prüfen: betroffene Adressen, PDF, Übernahme, Suchindex, Feed (siehe Anleitung, Fall B/C).', '2. Bei unklarer Reichweite: Gesamtsperre.', '3. Beim nächsten Start des Macs: `npm run bauen` liest die Sperren und baut ohne die gesperrten Inhalte.', '4. Sperren nie still aufheben: nur mit `npm run entsperren -- --sperre <id> --freigabe "<Name, Datum>"` bzw. bewusst im Dashboard.', '');
+  return z.join('\n');
+}

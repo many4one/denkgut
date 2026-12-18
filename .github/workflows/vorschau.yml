@@ -1,0 +1,47 @@
+# Geschützte Vorschau mit ausschließlich erfundenen Inhalten.
+# Nur aus main (nach Übernahme durch die Herausgeberin) oder manuell.
+# Die Umgebung „vorschau“ muss in GitHub eine erforderliche Freigabe haben;
+# erst danach sind die Cloudflare-Zugänge erreichbar. Pull Requests erhalten
+# keinen Zugriff. A0 verarbeitet nur Pakete mit „fiktiv: true“.
+name: Geschützte Vorschau (synthetisch)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vorschau
+  cancel-in-progress: false
+jobs:
+  vorschau:
+    if: github.repository_owner == 'many4one' && vars.DENKGUT_VORSCHAU_HOST != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: vorschau
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        env:
+          DENKGUT_CHROMIUM: /usr/bin/google-chrome
+      - name: Synthetische Vorschau bauen und hochladen
+        env:
+          DENKGUT_CHROMIUM: /usr/bin/google-chrome
+          DENKGUT_BASIS_URL: https://${{ vars.DENKGUT_VORSCHAU_HOST }}
+          CF_WORKER_NAME: denkgut-a0-vorschau
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_VORSCHAU }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          npm run sim -- einrichten
+          npm run bauen
+          npm run bestaetigen -- --ziel cloudflare --ja
+          npm run hochladen -- --ziel cloudflare

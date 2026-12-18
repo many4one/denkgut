@@ -1,0 +1,34 @@
+---
+import type { Fassung, Paket } from '../lib/vertrag.ts';
+import { belegeAufloesen, datumDe, fundstelleText, pruefstandTexte } from '../lib/darstellung.ts';
+interface Props { paket: Paket; fassung: Fassung; praefix?: string; modus: 'web' | 'druck'; titel?: string }
+const { paket, fassung, praefix = '', modus, titel = 'Belege und Prüfstand' } = Astro.props;
+const belege = belegeAufloesen(paket, fassung);
+---
+<section class="fussnoten" aria-labelledby={`${praefix}fussnoten`}>
+  <h2 id={`${praefix}fussnoten`}>{titel}</h2>
+  <ol>
+    {belege.map((r) => {
+      const [z, s, b] = pruefstandTexte(r.beleg);
+      return (
+        <li class="fussnote" id={`${praefix}fn-${r.beleg.id}`} data-beleg={r.beleg.id} data-nummer={r.nummer}>
+          <p class="fussnote__quelle">
+            {modus === 'web'
+              ? <a href={`/quellen/${r.quelle.id}/#${r.stelle.id}`}>{r.quelle.titel}</a>
+              : <span>{r.quelle.titel}</span>}
+            {' '}· {r.quelle.herausgeber} · {datumDe(r.quelle.datum)} · Dokument {r.quelle.dokumentnummer} · <span data-fundstelle>{fundstelleText(r.stelle)}</span>
+          </p>
+          <p class="fussnote__wortlaut" data-wortlaut>„{r.stelle.wortlaut}“</p>
+          <p class="fussnote__kontext" data-kontext>{r.stelle.kontext}</p>
+          <p class="fussnote__aussage">Belegte Aussage: {r.beleg.aussage}</p>
+          <ul class="pruefstand" aria-label="Prüfstand">
+            <li data-pruef="zitat" data-wert={r.beleg.pruefung.zitat}>{z}</li>
+            <li data-pruef="stuetzung" data-wert={r.beleg.pruefung.stuetzung}>{s}</li>
+            <li data-pruef="bestaetigung" data-wert={r.beleg.pruefung.bestaetigung}>{b}{r.beleg.pruefung.bestaetigung_pruefung && ` (Prüfung vom ${datumDe(r.beleg.pruefung.bestaetigung_pruefung.datum)}: ${r.beleg.pruefung.bestaetigung_pruefung.umfang})`}</li>
+          </ul>
+          {modus === 'web' && <a class="ruecksprung" href={`#${praefix}fnref-${r.beleg.id}-1`} data-ruecksprung={r.beleg.id}>Zurück zum Text, Fußnote {r.nummer}</a>}
+        </li>
+      );
+    })}
+  </ol>
+</section>

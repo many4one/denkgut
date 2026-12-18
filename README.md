@@ -1,1 +1,174 @@
-# denkgut
+# Denkgut A0 – Versuch mit erfundenen Inhalten
+
+Erster lauffähiger Prototyp für Denkgut.eu (Stufe A0 aus dem Gesamtkonzept 1.1).
+**Alle Inhalte sind erfunden.** Das Repository enthält Website-Code, Vorlagen,
+Tests und ein synthetisches Beispielpaket, aber keine echten Texte, keine
+Zugangsdaten und keine Anbindung an Open Intelligence.
+
+Die entscheidende Frage des Versuchs: Kann eine bestimmte Fassung mit allen
+betroffenen Ausgaben gesperrt werden, während der Mac aus ist, und bleibt die
+Sperre auch nach einem fehlerhaften oder alten Neuaufbau wirksam?
+Antwort und Grenzen stehen in [`docs/BERICHT-A0.md`](docs/BERICHT-A0.md).
+
+## Voraussetzungen
+
+| Werkzeug | Version | Wozu |
+| --- | --- | --- |
+| Node.js | ≥ 22.18 (getestet 22.23) | führt die TypeScript-Skripte direkt aus |
+| npm | ≥ 10 | Abhängigkeiten nach `package-lock.json` |
+| Chromium oder Google Chrome | aktuell | PDF-Erzeugung und Browsertests |
+
+Chrome wird auf dem Mac automatisch unter `/Applications/Google Chrome.app`
+gefunden. Sonst den Pfad setzen: `export DENKGUT_CHROMIUM=/pfad/zu/chrome`.
+Alle Paketversionen sind in `package.json` exakt festgelegt (u. a. Astro 7.5.2,
+Pagefind 1.6.0, KERN `@kern-ux/native` 2.10.1).
+
+## Schnellstart
+
+```bash
+npm ci
+```
+
+```bash
+npm run sim -- einrichten
+```
+
+```bash
+npm run bauen
+```
+
+```bash
+npm run vorschau
+```
+
+Dann <http://127.0.0.1:4321/> öffnen.
+
+## Vorführweg
+
+1. **Start** → „Zwei Seiten, einfache Sprache (Test)“ (Fassung 2 ist aktuell).
+2. Oben die **Änderungserklärung**, darunter Metadaten, Fassungsliste, PDF und Übernahme.
+3. Fußnote **[1]** wählen: Quelle, Fundstelle (S. 4, Abschnitt 2.3), Wortlaut,
+   Einschränkung im Kontext, Prüfstand in drei getrennten Angaben
+   („Zitat geprüft · Stützung nicht beurteilt · Unabhängige Bestätigung nicht untersucht“).
+   „Zurück zum Text“ springt an die Verweisstelle.
+4. Quellentitel öffnen → eigene **Quellenseite** mit allen zulässigen Fundstellen.
+5. **Fassung 1** über die Fassungsliste: enthält den Kontrollsatz Alpha, Fassung 2 den Kontrollsatz Beta.
+6. **Dossier** (Start oder `/dossiers/`): bindet ausdrücklich Fassung 1, obwohl Fassung 2 aktuell ist.
+7. **PDF herunterladen**: die Testgrafik fehlt, an ihrer Stelle steht ein Auslassungshinweis.
+8. **Diesen Beitrag übernehmen**: Text und HTML mit Nachweis (Urheber, Titel, Datum, Fassung, Adresse, CC BY 4.0) und Ausnahmen.
+9. **Suche**: `Leuchtturm` (Volltext) oder `"siebzehn blaue Ordner"` (exakte Wortfolge).
+10. RSS: `/feed.xml`.
+
+## Befehle
+
+| Befehl | Zweck |
+| --- | --- |
+| `npm run pruefen:paket` | Beispielpaket prüfen (Dateien, Prüfwerte, Fundstellen, Rechte, Bindung) |
+| `npm run bauen` | Paket prüfen → Sperrstand abrufen → Astro → PDF → Suchindex je Fassung → Ausgabeprüfung → `ausgabe/` |
+| `npm run vorschau` | Ausgabe lokal ansehen (mit simulierten Sperrregeln) |
+| `npm run bestaetigen -- --ziel lokal` | geprüften Dateisatz an ein Ziel binden (fragt nach „freigeben“) |
+| `npm run hochladen -- --ziel lokal` | nur den bestätigten Satz übertragen, protokollieren, nachprüfen |
+| `npm run zustand -- --ziel lokal` | Zielstand feststellen und einen unklaren Versuch klären |
+| `npm run sperren -- --fassung <id> --grund "<Text>"` | gezielte Sperre (`--streng` auch Titel-Seiten) |
+| `npm run sperren -- --gesamt --grund "<Text>"` | gesamten Auftritt sperren |
+| `npm run entsperren -- --sperre <id> --freigabe "<Name, Datum>"` | Sperre ausdrücklich aufheben (bleibt mit Vermerk erhalten) |
+| `npm run sim -- status \| zweitgeraet \| zurueckrollen --version <id>` | Simulation: Stand, Notfallkopie, alte Bereitstellung |
+| `npm run ziel:simulieren` | simuliertes Testziel unter <http://127.0.0.1:4322/> (aktive Version, Sperren, Cache) |
+| `npm run pruefen:extern -- --basis <url> --fassung <id>` | Sperrwirkung von außen über alle Adressen und Nebenformen prüfen |
+| `npm test` | alle automatischen Tests (≈ 2–3 Minuten) |
+| `npm run typen` | Typprüfung |
+
+Beispielkennungen: `werk-standmitteilung-f1`, `werk-standmitteilung-f2`, `sammlung-vorsorge-f1`.
+
+## Lokaler Veröffentlichungsweg
+
+```
+Paket ──prüfen──► Aufbau ──► ausgabe/site  ──Vorschau──► bestaetigen ──► hochladen ──► Ziel
+                    ▲             │                                        │
+             Sperrstand      ausgabe/kontrolle/                  .protokoll/uebertragungen.jsonl
+            (extern, fail      dateiliste.json · verzeichnis.json · notfallblatt.md
+              closed)
+```
+
+- **Ausgabeordner**: `ausgabe/site` ist die vollständige Website, `ausgabe/kontrolle`
+  enthält Dateiliste mit SHA-256, das Verzeichnis jeder Fassung mit allen direkten,
+  abgeleiteten und geteilten Ausgaben, fertige Cloudflare-Regelausdrücke und das
+  Notfallblatt. Kontrollangaben gelangen nicht in die Website. Mit
+  `DENKGUT_AUSGABE=/pfad/außerhalb/von/git` liegt die Ausgabe außerhalb des Repositorys.
+- **Vorschau, Prüfung und Übertragung** sind getrennte Befehle. Der Upload verweigert:
+  ohne Bestätigung, bei verändertem Dateisatz, bei anderem Ziel, wenn eine
+  ausgelieferte Fassung inzwischen gesperrt ist, bei Gesamtsperre und solange ein
+  früherer Versuch ungeklärt ist.
+- **Unterbrochene Übertragung**: gilt nicht als Erfolg. `npm run zustand` stellt fest,
+  ob der Zielstand dem Versuch, dem letzten bestätigten Stand oder keinem entspricht.
+
+## Sperre, Notfall und Wiederherstellung
+
+**Gezielt sperren** (Fassung 1 und alles, was sie enthält):
+
+```bash
+npm run sperren -- --fassung werk-standmitteilung-f1 --grund "Prüfung eines Hinweises"
+```
+
+Gesperrt werden der Adressbereich `/publikationen/standmitteilung-test/f1/`
+(Leseansicht, PDF, Übernahme, Medien, Suchindex), jedes Dossier mit dieser Fassung
+und der Feed, weil er einen Textauszug enthält. Seiten mit nur Titel und Link
+(Start, Listen) bleiben erreichbar; `--streng` sperrt auch sie.
+
+**Ohne Mac** genügt das Notfallblatt (`npm run sim -- zweitgeraet` legt die Kopie an;
+im Echtbetrieb in einen Passwortmanager). Es enthält für jede Fassung den fertigen
+Cloudflare-Ausdruck für eine WAF-Regel mit Aktion „Block“. Siehe
+[`docs/cloudflare-test.md`](docs/cloudflare-test.md).
+
+**Nächster Aufbau**: `npm run bauen` liest den Sperrstand zuerst und lässt
+gesperrte Fassungen und alle Sammlungen mit ihnen weg. Ohne erreichbaren
+Sperrstand wird nichts gebaut.
+
+**Wiederherstellen**: erst neu bauen und prüfen, dann bewusst aufheben:
+
+```bash
+npm run entsperren -- --sperre <id> --freigabe "Name, Datum, Begründung"
+```
+
+Aufgehobene Sperren bleiben mit Vermerk im Sperrstand. Eine Gesamtsperre aufheben
+lässt frühere gezielte Sperren bestehen.
+
+## Geschützte Vorschau und GitHub
+
+- `.github/workflows/tests.yml`: Typprüfung und alle Tests bei jedem Push und Pull
+  Request, nur Lesezugriff, keine Geheimnisse.
+- `.github/workflows/vorschau.yml`: nur aus `main` oder manuell, in der Umgebung
+  `vorschau` (in GitHub mit erforderlicher Freigabe anlegen), erst dann sind die
+  Cloudflare-Zugänge erreichbar. Baut ausschließlich das fiktive Beispielpaket;
+  A0 lehnt Pakete ohne `"fiktiv": true` ab. Kein Git-Ereignis veröffentlicht echte Inhalte.
+- Aktionen sind auf Commit-Prüfsummen festgelegt; Checkout ohne gespeicherte Zugangsdaten.
+
+Vor der Öffnung des Repositorys: Verlauf, Protokolle und erzeugte Dateien prüfen
+(`ausgabe/`, `.sim/`, `.protokoll/` sind von Git ausgenommen). Eine Softwarelizenz
+ist noch nicht festgelegt; die CC-BY-Lizenz gilt nur für die redaktionellen Beispieltexte.
+
+## Aufbau des Codes
+
+| Pfad | Inhalt |
+| --- | --- |
+| `src/lib/vertrag.ts` | Datenvertrag A0 (Paket, Prüfstand, Rechte, Sperrstand) |
+| `src/lib/pruefung.ts` | Prüfstelle: jede Abweichung stoppt die betroffene Ausgabe |
+| `src/lib/adressen.ts` | Adressbereiche, Veröffentlichungsplan, Verzeichnis, Pfadvergleich, Cloudflare-Ausdruck |
+| `src/lib/sperrstand.ts` | Sperrstand aus Datei (Simulation) oder Cloudflare-Regeln |
+| `src/pages/`, `src/components/` | Astro-Seiten und Bausteine (KERN-Teilmenge in `src/styles/denkgut.scss`) |
+| `scripts/` | Aufbau, Vorschau, Bestätigung, Upload, Zustand, Sperren, Simulation |
+| `scripts/lib/ausgabepruefung.ts` | Vergleich des erzeugten HTML/PDF/Feeds/Suchindex mit dem Paket |
+| `scripts/lib/rand.ts` | Simulation von Zugangsschutz, WAF-Regel, Cache und Static Assets |
+| `daten/beispiel/` | erfundenes Beispielpaket (ersetzt das spätere F0-Paket) |
+| `tests/` | Paketprüfung, Adressen, Gegenbeweise, Abnahme A–F, Oberfläche |
+| `docs/` | Bericht, Entscheidungen, Cloudflare-Testanleitung |
+
+## Datenvertrag in Kürze
+
+Ein Paket (`denkgut-a0/beispielpaket/v1`) enthält Quellen mit Fundstellen, Werke mit
+Fassungen (Abschnitte, Absätze aus Text- und Belegsegmenten, Belege mit drei
+getrennten Prüfwerten, Elemente mit Rechten je Ausgabe), Sammlungen mit an
+SHA-256 gebundenen Fassungen und eine Dateiliste mit Größe und SHA-256.
+`npm run paket:versiegeln` simuliert die Prüfstelle (später F0) und ist nur für
+erfundene Pakete zulässig. Nach jeder Änderung am Beispiel muss
+`npm run pruefen:paket` bestehen.

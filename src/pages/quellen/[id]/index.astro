@@ -1,0 +1,34 @@
+---
+import Seite from '../../../layouts/Seite.astro';
+import { ladeStand } from '../../../lib/laden.ts';
+import { datumDe } from '../../../lib/darstellung.ts';
+export function getStaticPaths() {
+  const { paket } = ladeStand();
+  return paket.quellen.map((q) => ({ params: { id: q.id }, props: { qid: q.id } }));
+}
+const { paket } = ladeStand();
+const q = paket.quellen.find((x) => x.id === Astro.props.qid)!;
+---
+<Seite titel={q.titel}>
+  <article data-pagefind-body>
+    <p class="dachzeile">Quelle · erfundenes Testdokument</p>
+    <h1>{q.titel}</h1>
+    <section class="metadaten" aria-label="Angaben zur Quelle">
+      <dl>
+        <dt>Herausgeber</dt><dd>{q.herausgeber}</dd>
+        <dt>Datum</dt><dd>{datumDe(q.datum)}</dd>
+        <dt>Dokumentnummer</dt><dd>{q.dokumentnummer}</dd>
+        <dt>Art</dt><dd>{q.art}</dd>
+        <dt>Original</dt><dd>Im Versuch gibt es kein öffentliches Original. Gezeigt werden nur die zulässigen Fundstellen.</dd>
+      </dl>
+    </section>
+    <h2>Fundstellen</h2>
+    {q.fundstellen.map((s) => (
+      <section id={s.id} class="fussnote">
+        <h3>Seite {s.seite}, Abschnitt {s.abschnitt}</h3>
+        <p class="fussnote__wortlaut">„{s.wortlaut}“</p>
+        <p>{s.kontext}</p>
+      </section>
+    ))}
+  </article>
+</Seite>

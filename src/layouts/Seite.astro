@@ -1,0 +1,84 @@
+---
+import '../styles/denkgut.scss';
+import { TESTHINWEIS } from '../lib/darstellung.ts';
+interface Props { titel: string; beschreibung?: string; aktuell?: string; kanonisch?: string }
+const { titel, beschreibung = 'Denkgut A0 – fiktiver Test', aktuell = '', kanonisch } = Astro.props;
+const nav = [
+  ['/', 'Start'],
+  ['/publikationen/', 'Publikationen'],
+  ['/dossiers/', 'Dossiers'],
+  ['/suche/', 'Suche'],
+  ['/ueber/', 'Über diesen Test'],
+];
+---
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content={beschreibung} />
+    <title>{titel} · Denkgut (fiktiver Test)</title>
+    {kanonisch && <link rel="canonical" href={kanonisch} />}
+    <slot name="kopf" />
+    <link rel="alternate" type="application/rss+xml" title="Denkgut (fiktiver Test): Neue Veröffentlichungen" href="/feed.xml" />
+    <script is:inline>
+      try {
+        const a = localStorage.getItem('dg-ansicht'); if (a) document.documentElement.dataset.ansicht = a;
+        const s = localStorage.getItem('dg-schrift'); if (s) document.documentElement.dataset.schrift = s;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <a class="sprungmarke" href="#inhalt">Zum Inhalt springen</a>
+    <div class="testband" role="note">{TESTHINWEIS}</div>
+    <header class="kopf">
+      <div class="kopf__innen">
+        <a class="wortmarke" href="/"><strong>Denkgut</strong><span>Unabhängige Recherche. Freies Wissen.</span></a>
+        <nav class="navigation" aria-label="Hauptnavigation">
+          <ul>
+            {nav.map(([href, name]) => <li><a href={href} aria-current={aktuell === href ? 'page' : undefined}>{name}</a></li>)}
+          </ul>
+        </nav>
+        <div class="leseeinstellungen" role="group" aria-label="Leseeinstellungen" hidden>
+          <button type="button" data-schrift-wahl="" aria-pressed="false">Schrift normal</button>
+          <button type="button" data-schrift-wahl="gross" aria-pressed="false">Schrift groß</button>
+          <button type="button" data-schrift-wahl="sehr-gross" aria-pressed="false">Sehr groß</button>
+          <button type="button" data-ansicht-wechsel aria-pressed="false">Dunkle Ansicht</button>
+        </div>
+      </div>
+    </header>
+    <main id="inhalt" tabindex="-1">
+      <div class="seite"><slot /></div>
+    </main>
+    <footer class="fuss">
+      <div class="seite">
+        <p>{TESTHINWEIS} Texte unter CC BY 4.0, soweit nicht anders angegeben. Keine Cookies, keine Tracker, Schriften lokal.</p>
+      </div>
+    </footer>
+    <script is:inline>
+      (function () {
+        const box = document.querySelector('.leseeinstellungen');
+        if (!box) return;
+        box.hidden = false;
+        const root = document.documentElement;
+        const sync = () => {
+          box.querySelectorAll('[data-schrift-wahl]').forEach((b) => b.setAttribute('aria-pressed', String((root.dataset.schrift || '') === b.dataset.schriftWahl)));
+          box.querySelector('[data-ansicht-wechsel]').setAttribute('aria-pressed', String(root.dataset.ansicht === 'dunkel'));
+        };
+        box.addEventListener('click', (e) => {
+          const b = e.target.closest('button'); if (!b) return;
+          if (b.hasAttribute('data-ansicht-wechsel')) {
+            if (root.dataset.ansicht === 'dunkel') delete root.dataset.ansicht; else root.dataset.ansicht = 'dunkel';
+            try { localStorage.setItem('dg-ansicht', root.dataset.ansicht || ''); } catch (x) {}
+          } else {
+            const w = b.dataset.schriftWahl; if (w) root.dataset.schrift = w; else delete root.dataset.schrift;
+            try { localStorage.setItem('dg-schrift', w || ''); } catch (x) {}
+          }
+          sync();
+        });
+        sync();
+      })();
+    </script>
+  </body>
+</html>
