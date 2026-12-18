@@ -29,7 +29,45 @@
   --kern-color-layout-text-default: var(--dg-text);
   --kern-color-action-default: var(--dg-tinte);
   --kern-color-action-visited: #4b2f6b;
+  --kern-color-action-on-default: var(--dg-papier);
+  // Rückmeldefarben (hell); die dunkle Ansicht überschreibt sie unten.
+  --dg-info: #006b8c;       --dg-info-grund: #c0f3ff;
+  --dg-erfolg: #007155;     --dg-erfolg-grund: #def6ed;
+  --dg-warnung: #925400;    --dg-warnung-grund: #ffe7b6;
+  --dg-gefahr: #c31c13;     --dg-gefahr-grund: #fee4e0;
   color-scheme: light;
+}
+// KERN-Komponenten lesen ihre Farben aus den „-contextual“-Token. Das
+// Ebenen-Modul von KERN ist nicht eingebunden; deshalb setzen wir sie hier
+// auf die Denkgut-Variablen. So folgen Tabelle, Knöpfe und Hinweise der
+// hellen und der dunklen Ansicht.
+:root {
+  --kern-color-layout-text-default-contextual: var(--dg-text);
+  --kern-color-layout-text-muted-contextual: var(--dg-gedaempft);
+  --kern-color-layout-text-inverse-contextual: var(--dg-papier);
+  --kern-color-layout-layer-surface-contextual: var(--dg-papier-2);
+  --kern-color-layout-background-default-contextual: var(--dg-papier);
+  --kern-color-layout-border-contextual: var(--dg-gedaempft);
+  --kern-color-action-default-contextual: var(--dg-tinte);
+  --kern-color-action-on-default-contextual: var(--dg-papier);
+  --kern-color-action-visited-contextual: var(--kern-color-action-visited);
+  --kern-color-action-focus-default-contextual: var(--dg-petrol);
+  --kern-color-action-state-indicator-default-contextual: var(--dg-tinte);
+  --kern-color-color-action-state-indicator-default-contextual: var(--dg-tinte);
+  --kern-color-action-state-indicator-tint-contextual: var(--dg-papier-2);
+  --kern-color-decorative-brand-contextual: var(--dg-tinte);
+  --kern-color-decorative-border-contextual: var(--dg-linie);
+  --kern-color-form-input-border-contextual: var(--dg-text);
+  --kern-color-feedback-info-contextual: var(--dg-info);
+  --kern-color-feedback-info-background-contextual: var(--dg-info-grund);
+  --kern-color-feedback-success-contextual: var(--dg-erfolg);
+  --kern-color-feedback-success-background-contextual: var(--dg-erfolg-grund);
+  --kern-color-feedback-warning-contextual: var(--dg-warnung);
+  --kern-color-feedback-warning-background-contextual: var(--dg-warnung-grund);
+  --kern-color-feedback-danger-contextual: var(--dg-gefahr);
+  --kern-color-feedback-danger-background-contextual: var(--dg-gefahr-grund);
+  --kern-color-feedback-default-contextual: var(--dg-gedaempft);
+  --kern-color-feedback-default-background-contextual: var(--dg-papier-2);
 }
 :root[data-ansicht='dunkel'] {
   --dg-papier: #12171c;
@@ -41,6 +79,10 @@
   --dg-linie: #3a4550;
   --dg-markierung: #4d4317;
   --kern-color-action-visited: #c9b3ea;
+  --dg-info: #7fd3ee;       --dg-info-grund: #0f2a33;
+  --dg-erfolg: #7fd8b5;     --dg-erfolg-grund: #10291f;
+  --dg-warnung: #f0bf6a;    --dg-warnung-grund: #33270f;
+  --dg-gefahr: #ff9a8f;     --dg-gefahr-grund: #3a1714;
   color-scheme: dark;
 }
 :root[data-schrift='gross'] { --dg-schriftgroesse: 1.3125rem; }
@@ -50,8 +92,9 @@ body { margin: 0; background: var(--dg-papier); color: var(--dg-text); font-fami
 a { color: var(--dg-tinte); text-underline-offset: 0.15em; }
 a:visited { color: var(--kern-color-action-visited); }
 :focus-visible { outline: 3px solid var(--dg-petrol); outline-offset: 2px; box-shadow: 0 0 0 6px var(--dg-papier); }
-.sprungmarke { position: absolute; left: -9999px; top: 0; background: var(--dg-tinte); color: #fff; padding: .5rem 1rem; z-index: 10; }
-.sprungmarke:focus { left: 1rem; color: #fff; }
+// Feste Farben, unabhängig von der Ansicht (Tintenblau auf Weiß-Kontrast 12:1).
+.sprungmarke, .sprungmarke:visited { position: absolute; left: -9999px; top: 0; background: #14365d; color: #fff; padding: .5rem 1rem; z-index: 10; }
+.sprungmarke:focus { left: 1rem; color: #fff; outline-color: #fff; box-shadow: 0 0 0 6px #14365d; }
 .visuell-versteckt { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .testband { background: #7a2e00; color: #fff; padding: .4rem 1rem; font-weight: 600; text-align: center; font-size: .95rem; }
@@ -79,6 +122,8 @@ h3 { font-size: 1.25rem; }
 .lesen { display: grid; grid-template-columns: minmax(12rem, 15rem) minmax(0, 42rem); gap: 3rem; }
 .inhaltsverzeichnis { position: sticky; top: 1rem; align-self: start; font-size: .95rem; }
 .inhaltsverzeichnis ol { padding-left: 1.25rem; }
+.inhaltsverzeichnis li + li { margin-top: .25rem; }
+.inhaltsverzeichnis a { display: inline-block; min-height: 24px; padding-block: .2rem; }
 .lesespalte { font-family: var(--dg-serif); font-size: var(--dg-schriftgroesse); line-height: 1.65; }
 .lesespalte p { margin: 0 0 1.1em; }
 .absatz { position: relative; }
@@ -108,6 +153,8 @@ figure.nur-web figcaption { font-size: .9rem; color: var(--dg-gedaempft); margin
 .pruefstand { list-style: none; padding: 0; margin: .35rem 0; display: flex; flex-wrap: wrap; gap: .35rem; }
 .pruefstand li { border: 1px solid var(--dg-linie); border-radius: 999px; padding: .1rem .6rem; font-size: .85rem; background: var(--dg-papier); }
 .ruecksprung { font-size: .875rem; }
+.ruecksprunge { font-size: .875rem; margin: .35rem 0 0; }
+.ruecksprunge a { display: inline-block; min-width: 24px; min-height: 24px; text-align: center; }
 
 .karten { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1.25rem; }
 .karte { border: 1px solid var(--dg-linie); border-radius: 6px; padding: 1.25rem; background: var(--dg-papier); }
@@ -131,7 +178,7 @@ textarea.uebernahme { width: 100%; min-height: 14rem; font-family: ui-monospace,
   .metadaten dt { margin-top: .5rem; }
 }
 @media print {
-  .kopf, .fuss, .inhaltsverzeichnis, .absatz__werkzeuge, .leseeinstellungen, .nicht-drucken { display: none !important; }
+  .kopf__innen, .fuss, .inhaltsverzeichnis, .absatz__werkzeuge, .leseeinstellungen, .nicht-drucken { display: none !important; }
   .lesen { display: block; }
   body { background: #fff; }
 }

@@ -4,6 +4,13 @@ import { belegeAufloesen, datumDe, fundstelleText, pruefstandTexte } from '../li
 interface Props { paket: Paket; fassung: Fassung; praefix?: string; modus: 'web' | 'druck'; titel?: string }
 const { paket, fassung, praefix = '', modus, titel = 'Belege und Prüfstand' } = Astro.props;
 const belege = belegeAufloesen(paket, fassung);
+// Anzahl der Verweisstellen je Beleg, in derselben Reihenfolge wie in FassungText
+// (dort werden die Anker fnref-<id>-1, -2, … vergeben).
+const verweise = new Map<string, number>();
+for (const ab of fassung.abschnitte) for (const bl of ab.bloecke) {
+  if ('absatz' in bl) for (const sg of bl.absatz.segmente) if ('beleg' in sg) verweise.set(sg.beleg, (verweise.get(sg.beleg) ?? 0) + 1);
+}
+const buchstabe = (i: number) => { let t = ''; for (let n = i; n >= 0; n = Math.floor(n / 26) - 1) t = String.fromCharCode(97 + (n % 26)) + t; return t; };
 ---
 <section class="fussnoten" aria-labelledby={`${praefix}fussnoten`}>
   <h2 id={`${praefix}fussnoten`}>{titel}</h2>
@@ -26,7 +33,18 @@ const belege = belegeAufloesen(paket, fassung);
             <li data-pruef="stuetzung" data-wert={r.beleg.pruefung.stuetzung}>{s}</li>
             <li data-pruef="bestaetigung" data-wert={r.beleg.pruefung.bestaetigung}>{b}{r.beleg.pruefung.bestaetigung_pruefung && ` (Prüfung vom ${datumDe(r.beleg.pruefung.bestaetigung_pruefung.datum)}: ${r.beleg.pruefung.bestaetigung_pruefung.umfang})`}</li>
           </ul>
-          {modus === 'web' && <a class="ruecksprung" href={`#${praefix}fnref-${r.beleg.id}-1`} data-ruecksprung={r.beleg.id}>Zurück zum Text, Fußnote {r.nummer}</a>}
+          {modus === 'web' && (verweise.get(r.beleg.id) ?? 1) <= 1 && <a class="ruecksprung" href={`#${praefix}fnref-${r.beleg.id}-1`} data-ruecksprung={r.beleg.id}>Zurück zum Text, Fußnote {r.nummer}</a>}
+          {modus === 'web' && (verweise.get(r.beleg.id) ?? 1) > 1 && (
+            <p class="ruecksprunge">Zurück zu Fußnote {r.nummer} im Text, Verweis{' '}
+              {Array.from({ length: verweise.get(r.beleg.id)! }, (_, i) => {
+                const ziel = `#${praefix}fnref-${r.beleg.id}-${i + 1}`;
+                const label = `Zurück zum Text, Fußnote ${r.nummer}, Verweis ${buchstabe(i)}`;
+                return <>{i > 0 && ', '}{i === 0
+                  ? <a class="ruecksprung" href={ziel} data-ruecksprung={r.beleg.id} aria-label={label}>{buchstabe(i)}</a>
+                  : <a class="ruecksprung" href={ziel} data-ruecksprung-weitere={r.beleg.id} aria-label={label}>{buchstabe(i)}</a>}</>;
+              })}
+            </p>
+          )}
         </li>
       );
     })}

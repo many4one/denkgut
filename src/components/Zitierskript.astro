@@ -1,3 +1,4 @@
+<p class="visuell-versteckt" role="status" id="zitier-status"></p>
 <script is:inline>
   (function () {
     document.querySelectorAll('[data-zitat-kopie]').forEach(function (b) {
@@ -10,7 +11,14 @@
         var titel = document.querySelector('h1') ? document.querySelector('h1').textContent.trim() : '';
         var fassung = document.querySelector('[data-meta="fassung"]');
         var text = '„' + klon.textContent.trim() + '“ – ' + titel + (fassung ? ', ' + fassung.textContent.trim() : '') + ', ' + b.dataset.zitatUrl + ' (fiktiver Test, CC BY 4.0)';
-        navigator.clipboard.writeText(text).then(function () { b.textContent = 'Kopiert'; setTimeout(function () { b.textContent = 'Zitieren'; }, 2000); });
+        var ansage = document.getElementById('zitier-status');
+        navigator.clipboard.writeText(text).then(function () {
+          b.textContent = 'Kopiert';
+          if (ansage) { ansage.textContent = ''; setTimeout(function () { ansage.textContent = 'Absatz mit Quellenangabe in die Zwischenablage kopiert.'; }, 50); }
+          setTimeout(function () { b.textContent = 'Zitieren'; }, 2000);
+        }, function () {
+          if (ansage) ansage.textContent = 'Kopieren nicht möglich. Bitte markieren Sie den Text selbst.';
+        });
       });
     });
   })();

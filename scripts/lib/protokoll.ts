@@ -5,7 +5,7 @@ import { protokolliere } from './werkzeuge.ts';
 export const PROTOKOLL = resolve(process.env.DENKGUT_PROTOKOLL ?? '.protokoll/uebertragungen.jsonl');
 
 export type Status = 'begonnen' | 'bestaetigt' | 'unklar' | 'wirksam-nach-zustandspruefung' | 'nicht-wirksam' | 'abweichend-gesperrt';
-export interface Eintrag { id: string; status: Status; zeit: string; ziel?: string; digest?: string; version?: string; hinweis?: string }
+export interface Eintrag { id: string; status: Status; zeit: string; ziel?: string; host?: string; digest?: string; version?: string; hinweis?: string }
 
 export function eintraege(): Eintrag[] {
   if (!existsSync(PROTOKOLL)) return [];
@@ -26,8 +26,11 @@ export function offenerVersuch() {
   return [...versuche().values()].find((v) => v.status === 'begonnen' || v.status === 'unklar' || v.status === 'abweichend-gesperrt') ?? null;
 }
 
-export function letzterWirksamer() {
-  return [...versuche().values()].filter((v) => v.status === 'bestaetigt' || v.status === 'wirksam-nach-zustandspruefung').pop() ?? null;
+export function letzterWirksamer(ziel?: string, host?: string) {
+  return [...versuche().values()]
+    .filter((v) => v.status === 'bestaetigt' || v.status === 'wirksam-nach-zustandspruefung')
+    .filter((v) => (!ziel || v.start.ziel === ziel) && (!host || !v.start.host || v.start.host === host))
+    .pop() ?? null;
 }
 
 export function schreibe(e: Eintrag) {

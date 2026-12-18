@@ -2,11 +2,14 @@
 //   Anfrage → Zugangsschutz (simuliert Access) → Sperrregeln (simuliert WAF,
 //   unabhängig von der ausgelieferten Version) → Zwischenspeicher → statische Dateien
 //   (simuliert Workers Static Assets mit auto-trailing-slash und 404-Seite).
+//   Vorher wird der Pfad wie bei der Zonen-Normalisierung von Cloudflare
+//   bereinigt; die Sperrprüfung wertet dieselbe Semantik aus wie der erzeugte
+//   Regelausdruck (src/lib/adressen.ts).
 // Die Simulation ersetzt keinen Nachweis beim Anbieter.
 import { createServer, type Server } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, resolve, sep } from 'node:path';
-import { anfrageGesperrt, normalisierePfad } from '../../src/lib/adressen.ts';
+import { anfrageGesperrt, normalisierePfad, zonenNormalisierung } from '../../src/lib/adressen.ts';
 import type { Sperrstand } from '../../src/lib/vertrag.ts';
 
 const TYPEN: Record<string, string> = {
@@ -88,8 +91,8 @@ export function starteRand(o: RandOptionen, port = 0): Promise<{ server: Server;
     // 3. Zwischenspeicher
     const schluessel = normalisierePfad(roh) + '|' + roh;
     if (o.zwischenspeicher && cache.has(schluessel)) return senden(cache.get(schluessel)!, 'cache');
-    // 4. Statische Dateien
-    const a = statisch(o.wurzel(), roh);
+    // 4. Statische Dateien (nach der angenommenen Zonen-Normalisierung)
+    const a = statisch(o.wurzel(), zonenNormalisierung(roh));
     if (o.zwischenspeicher && a.status === 200) cache.set(schluessel, a);
     senden(a, 'ursprung');
   });

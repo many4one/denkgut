@@ -1,0 +1,16 @@
+{
+  "format": "denkgut-a0/adressbuch/v1",
+  "fassungen": {
+    "sammlung-vorsorge-f1": [
+      "/dossiers/vorsorge-test/f1/"
+    ],
+    "werk-standmitteilung-f1": [
+      "/dossiers/vorsorge-test/f1/",
+      "/publikationen/standmitteilung-test/f1/"
+    ],
+    "werk-standmitteilung-f2": [
+      "/publikationen/standmitteilung-test/f2/"
+    ]
+  },
+  "hinweis": "Alle je vergebenen Adressbereiche je Fassung. Einträge nie entfernen; mit dem Paket einchecken."
+}

@@ -18,7 +18,7 @@ export interface Lauf { status: number; ausgabe: string }
 
 export function skript(w: string, name: string, args: string[] = [], env: Record<string, string> = {}): Lauf {
   const r = spawnSync(process.execPath, [join('scripts', `${name}.ts`), ...args], {
-    cwd: w, encoding: 'utf8', env: { ...process.env, DENKGUT_SPERRSTAND: undefined, DENKGUT_AUSGABE: undefined, ...env } as NodeJS.ProcessEnv, timeout: 240_000,
+    cwd: w, encoding: 'utf8', env: { ...process.env, DENKGUT_SPERRSTAND: undefined, DENKGUT_AUSGABE: undefined, CI: undefined, DENKGUT_ADRESSBUCH_FEST: undefined, DENKGUT_TEST_HOST: undefined, ...env } as NodeJS.ProcessEnv, timeout: 240_000,
   });
   return { status: r.status ?? -1, ausgabe: (r.stdout ?? '') + (r.stderr ?? '') };
 }

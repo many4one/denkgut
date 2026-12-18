@@ -22,6 +22,10 @@ let host = process.env.DENKGUT_TEST_HOST ?? '';
 if (!gesamt) {
   if (!existsSync(verzeichnisPfad)) { console.error(`Verzeichnis ${verzeichnisPfad} fehlt. Im Notfall: Gesamtsperre (--gesamt).`); process.exit(1); }
   const v = leseJson<{ host: string; fassungen: { fassung: string; sperrpfade_gezielt: Sperrpfad[]; sperrpfade_streng: Sperrpfad[] }[] }>(verzeichnisPfad);
+  if (host && v.host && host !== v.host) {
+    console.error(`DENKGUT_TEST_HOST (${host}) und Verzeichnis (${v.host}) nennen verschiedene Hosts. Abbruch: eine Regel für den falschen Host sperrt nichts. Im Zweifel --gesamt.`);
+    process.exit(1);
+  }
   host = host || v.host;
   const e = v.fassungen.find((x) => x.fassung === fassung);
   if (!e) { console.error(`Fassung ${fassung} steht nicht im Verzeichnis. Bei unklarer Reichweite: --gesamt.`); process.exit(1); }
@@ -50,8 +54,6 @@ if (quelle.startsWith('datei:')) {
   const api = `https://api.cloudflare.com/client/v4/zones/${zone}/rulesets/phases/http_request_firewall_custom/entrypoint`;
   const h = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
   const r = await fetch(api, { headers: h });
-  if (!r.ok) { console.error(`Regelsatz nicht lesbar (${r.status}). Regel mit dem Ausdruck aus dem Notfallblatt im Dashboard anlegen.`); process.exit(1); }
-  const rulesetId = ((await r.json()) as { result: { id: string } }).result.id;
   const regel = {
     description: `${REGEL_KENNUNG}|${sperre.id}|${sperre.art}|${fassung ?? ''}|${sperre.seit}`,
     expression: gesamt ? cloudflareGesamtAusdruck(host) : cloudflareAusdruck(host, pfade),
@@ -59,9 +61,19 @@ if (quelle.startsWith('datei:')) {
     enabled: true,
     position: { index: 1 },
   };
-  // Fügt genau eine Regel hinzu; bestehende Regeln bleiben unverändert.
-  const post = await fetch(`https://api.cloudflare.com/client/v4/zones/${zone}/rulesets/${rulesetId}/rules`, { method: 'POST', headers: h, body: JSON.stringify(regel) });
-  if (!post.ok) { console.error(`Cloudflare lehnt ab: ${post.status} ${await post.text()}`); process.exit(1); }
+  let antwort: Response;
+  if (r.status === 404 && /entrypoint/i.test(await r.text())) {
+    // Frische Zone: Einstiegsregelsatz der Phase mit genau dieser Regel anlegen.
+    const { position: _p, ...ohnePosition } = regel;
+    antwort = await fetch(api, { method: 'PUT', headers: h, body: JSON.stringify({ rules: [ohnePosition] }) });
+  } else if (!r.ok) {
+    console.error(`Regelsatz nicht lesbar (${r.status}). Regel mit dem Ausdruck aus dem Notfallblatt im Dashboard anlegen.`); process.exit(1);
+  } else {
+    const rulesetId = ((await r.json()) as { result: { id: string } }).result.id;
+    // Fügt genau eine Regel hinzu; bestehende Regeln bleiben unverändert.
+    antwort = await fetch(`https://api.cloudflare.com/client/v4/zones/${zone}/rulesets/${rulesetId}/rules`, { method: 'POST', headers: h, body: JSON.stringify(regel) });
+  }
+  if (!antwort.ok) { console.error(`Cloudflare lehnt ab: ${antwort.status} ${await antwort.text()}`); process.exit(1); }
   console.log(`Cloudflare-Regel für ${sperre.id} gesetzt. Wirkung jetzt von außen prüfen.`);
 } else {
   console.error(`Sperrstandquelle ${quelle} wird hier nicht beschrieben.`);

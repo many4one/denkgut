@@ -20,7 +20,10 @@ import Seite from '../../layouts/Seite.astro';
       var liste = document.getElementById('suchtreffer');
       var instanzen = null, fehlend = 0;
       function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-      function norm(s) { return s.replace(/\s+/g, ' ').trim().toLowerCase(); }
+      function ws(s) { return s.replace(/\s+/g, ' ').trim(); }
+      function norm(s) { return ws(s).toLowerCase(); }
+      // Kleinschreibung Zeichen für Zeichen, damit Positionen mit dem Original übereinstimmen.
+      function klein(s) { var r = ''; for (var i = 0; i < s.length; i++) { var k = s[i].toLowerCase(); r += k.length === 1 ? k : s[i]; } return r; }
       async function laden() {
         if (instanzen) return instanzen;
         instanzen = []; fehlend = 0;
@@ -29,7 +32,10 @@ import Seite from '../../layouts/Seite.astro';
         for (var i = 0; i < d.indizes.length; i++) {
           try {
             var pf = await import(d.indizes[i] + 'pagefind.js');
-            await pf.options({ basePath: d.indizes[i], excerptLength: 30 });
+            // Die Indizes liegen in Unterordnern, ihre Seitenadressen sind aber
+            // schon ab der Wurzel erfasst. Ohne baseUrl '/' setzt Pagefind den
+            // Ordner ein zweites Mal davor.
+            await pf.options({ baseUrl: '/', excerptLength: 30 });
             await pf.init();
             instanzen.push(pf);
           } catch (e) { fehlend++; }
@@ -41,7 +47,7 @@ import Seite from '../../layouts/Seite.astro';
         status.textContent = 'Suche läuft …';
         var phrase = null;
         var m = q.match(/^\s*["„“](.+?)["“”]\s*$/);
-        if (m) phrase = norm(m[1]);
+        if (m) phrase = klein(ws(m[1]));
         var begriffe = phrase || q;
         var alle = [];
         var inst = await laden();
@@ -53,8 +59,8 @@ import Seite from '../../layouts/Seite.astro';
         var treffer = [];
         alle.forEach(function (d) {
           if (!phrase) { treffer.push({ url: d.url, titel: d.meta.title, auszug: d.excerpt }); return; }
-          var inhalt = norm(d.content);
-          var pos = inhalt.indexOf(phrase);
+          var inhalt = ws(d.content);
+          var pos = klein(inhalt).indexOf(phrase);
           if (pos < 0) return;
           var ziel = d.url;
           (d.sub_results || []).forEach(function (s) { if (norm(s.excerpt.replace(/<[^>]+>/g, '')).indexOf(phrase.split(' ')[0]) >= 0 && ziel === d.url) ziel = s.url; });

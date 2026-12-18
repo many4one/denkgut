@@ -2,7 +2,7 @@
 // betroffenen Ausgabe. Es gibt keine stillen Standardwerte.
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, normalize, isAbsolute } from 'node:path';
-import { sha256, fassungsHash } from './hash.ts';
+import { sha256, bindungsHash } from './hash.ts';
 import {
   AUSGABEN,
   BESTAETIGUNG_WERTE,
@@ -95,6 +95,7 @@ export function pruefePaket(paket: Paket, paketOrdner: string): Pruefergebnis {
     for (const feld of ['titel', 'herausgeber', 'datum', 'dokumentnummer', 'datei'] as const) {
       if (!istText(q[feld])) f({ code: 'quelle-feld', meldung: `Quelle „${q.id}“: Feld „${feld}“ fehlt.` });
     }
+    if (istText(q.datum) && !istDatum(q.datum)) f({ code: 'datum', meldung: `Quelle „${q.id}“: ungültiges Datum.` });
     if (!gepruefteDateien.has(q.datei)) {
       f({ code: 'quelle-datei', meldung: `Quelle „${q.id}“: Datei „${q.datei}“ ist nicht als geprüfte Datei gelistet.` });
     }
@@ -128,6 +129,14 @@ export function pruefePaket(paket: Paket, paketOrdner: string): Pruefergebnis {
     if (fa.lizenz !== 'CC-BY-4.0') f({ code: 'lizenz', meldung: `Fassung „${id}“: Lizenz muss CC-BY-4.0 sein.`, fassung: id });
     if (fa.nummer > 1 && (!fa.aenderung || !istText(fa.aenderung.erlaeuterung) || !istText(fa.aenderung.gegenueber))) {
       f({ code: 'aenderung', meldung: `Fassung „${id}“: Eine neue Fassung muss ihre Änderung erklären.`, fassung: id });
+    } else if (fa.aenderung) {
+      const bezug = paket.werke.find((w) => w.id === werkId)?.fassungen.find((x) => x.id === fa.aenderung!.gegenueber);
+      if (!bezug || bezug.nummer >= fa.nummer) f({ code: 'aenderung', meldung: `Fassung „${id}“: Änderung bezieht sich nicht auf eine frühere Fassung desselben Werks.`, fassung: id });
+    }
+    if (istText(fa.datum) && !istDatum(fa.datum)) f({ code: 'datum', meldung: `Fassung „${id}“: „${fa.datum}“ ist kein gültiges Datum (JJJJ-MM-TT).`, fassung: id });
+    for (const [art, liste] of [['Beleg', (fa.belege ?? []).map((b) => b.id)], ['Element', (fa.elemente ?? []).map((e) => e.id)], ['Absatz', (fa.abschnitte ?? []).flatMap((a) => (a.bloecke ?? []).flatMap((b) => ('absatz' in b ? [b.absatz.id] : [])))]] as const) {
+      const doppelt = liste.filter((x, i) => liste.indexOf(x) !== i);
+      if (doppelt.length) f({ code: 'doppelte-id', meldung: `Fassung „${id}“: ${art} „${doppelt[0]}“ ist doppelt.`, fassung: id });
     }
     pruefeAusgabenliste(id, fa.ausgaben);
 
@@ -164,7 +173,7 @@ export function pruefePaket(paket: Paket, paketOrdner: string): Pruefergebnis {
       const bOk = wertOk('bestaetigung', BESTAETIGUNG_WERTE);
       if (bOk && b.pruefung.bestaetigung === 'keine-gefunden') {
         const bp = b.pruefung.bestaetigung_pruefung;
-        if (!bp || !istText(bp.datum) || !istText(bp.umfang)) {
+        if (!bp || !istDatum(bp.datum) || !istText(bp.umfang)) {
           f({ code: 'keine-gefunden-ohne-pruefung', meldung: `${wo}: „keine gefunden“ ist nur nach dokumentierter Prüfung zulässig.`, fassung: id });
         }
       }
@@ -179,8 +188,11 @@ export function pruefePaket(paket: Paket, paketOrdner: string): Pruefergebnis {
           if (!ns.includes(normalisiereLeerraum(st.wortlaut))) {
             f({ code: 'zitat-abweichung', meldung: `${wo}: Der als geprüft markierte Wortlaut steht nicht auf Seite ${st.seite}.`, fassung: id });
           }
-          if (!ns.includes(st.abschnitt)) {
-            f({ code: 'zitat-abschnitt', meldung: `${wo}: Abschnitt ${st.abschnitt} steht nicht auf Seite ${st.seite}.`, fassung: id });
+          const abschnitt = abschnittText(seite, st.abschnitt);
+          if (abschnitt === null) {
+            f({ code: 'zitat-abschnitt', meldung: `${wo}: Abschnitt ${st.abschnitt} beginnt nicht auf Seite ${st.seite}.`, fassung: id });
+          } else if (!normalisiereLeerraum(abschnitt).includes(normalisiereLeerraum(st.wortlaut))) {
+            f({ code: 'zitat-abschnitt', meldung: `${wo}: Der Wortlaut steht nicht in Abschnitt ${st.abschnitt}.`, fassung: id });
           }
         }
       }
@@ -243,8 +255,24 @@ export function pruefePaket(paket: Paket, paketOrdner: string): Pruefergebnis {
   }
 
   // --- Sammlungen: genaue Bindung an Fassungen ---------------------------------
+  const sammlungsSlugs = new Set<string>();
   for (const s of paket.sammlungen ?? []) {
+    if (ids.has(s.id)) f({ code: 'doppelte-id', meldung: `Sammlung „${s.id}“ ist doppelt.` });
+    ids.add(s.id);
+    if (!/^[a-z0-9-]+$/.test(s.slug ?? '') || sammlungsSlugs.has(s.slug)) f({ code: 'slug', meldung: `Sammlung „${s.id}“: ungültiger oder doppelter Slug.` });
+    sammlungsSlugs.add(s.slug);
+    const nummern = new Set<number>();
     for (const sf of s.fassungen ?? []) {
+      if (fassungen.has(sf.id) || ids.has(sf.id)) f({ code: 'doppelte-id', meldung: `Sammlungsfassung „${sf.id}“ ist doppelt.`, fassung: sf.id });
+      ids.add(sf.id);
+      if (!Number.isInteger(sf.nummer) || sf.nummer < 1 || nummern.has(sf.nummer)) f({ code: 'fassungsnummer', meldung: `Sammlungsfassung „${sf.id}“: Nummer fehlt oder ist doppelt.`, fassung: sf.id });
+      nummern.add(sf.nummer);
+      for (const feld of ['titel', 'datum', 'kurzfassung', 'finanzierung'] as const) {
+        if (!istText(sf[feld])) f({ code: 'pflichtfeld', meldung: `Sammlungsfassung „${sf.id}“: Feld „${feld}“ fehlt.`, fassung: sf.id });
+      }
+      if (istText(sf.datum) && !istDatum(sf.datum)) f({ code: 'datum', meldung: `Sammlungsfassung „${sf.id}“: ungültiges Datum.`, fassung: sf.id });
+      if (!Array.isArray(sf.urheber) || sf.urheber.length === 0) f({ code: 'pflichtfeld', meldung: `Sammlungsfassung „${sf.id}“: Urheberschaft fehlt.`, fassung: sf.id });
+      if (sf.lizenz !== 'CC-BY-4.0') f({ code: 'lizenz', meldung: `Sammlungsfassung „${sf.id}“: Lizenz muss CC-BY-4.0 sein.`, fassung: sf.id });
       pruefeAusgabenliste(sf.id, sf.ausgaben);
       if (!Array.isArray(sf.teile) || sf.teile.length === 0) {
         f({ code: 'sammlung-leer', meldung: `Sammlung „${sf.id}“ hat keine Teile.`, fassung: sf.id });
@@ -255,8 +283,8 @@ export function pruefePaket(paket: Paket, paketOrdner: string): Pruefergebnis {
           f({ code: 'falsche-fassung', meldung: `Sammlung „${sf.id}“: Teil verweist auf unbekannte oder fremde Fassung „${t.fassung}“.`, fassung: sf.id });
           continue;
         }
-        if (fassungsHash(ziel.fassung) !== t.sha256) {
-          f({ code: 'fassung-geaendert', meldung: `Sammlung „${sf.id}“: Fassung „${t.fassung}“ wurde nach der Bindung verändert.`, fassung: sf.id });
+        if (bindungsHash(paket, ziel.fassung) !== t.sha256) {
+          f({ code: 'fassung-geaendert', meldung: `Sammlung „${sf.id}“: Fassung „${t.fassung}“ oder ihre Belege/Dateien wurden nach der Bindung verändert.`, fassung: sf.id });
         }
       }
     }
@@ -275,6 +303,25 @@ export function pruefePaket(paket: Paket, paketOrdner: string): Pruefergebnis {
   }
 
   return { befunde, ok: befunde.length === 0 };
+}
+
+/** Echtes Kalenderdatum im Format JJJJ-MM-TT. */
+export function istDatum(x: unknown): boolean {
+  if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return false;
+  const d = new Date(x + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x;
+}
+
+/** Text eines Abschnitts: von seiner Überschriftzeile bis zur nächsten Überschrift der Seite. */
+export function abschnittText(seite: string, abschnitt: string): string | null {
+  const zeilen = seite.split('\n').map((z) => z.trim());
+  const istUeberschrift = (z: string) => /^(\d+(\.\d+)*\.?|§\s*\d+[a-z]?)\s+\S/.test(z);
+  const a = abschnitt.trim();
+  const start = zeilen.findIndex((z) => istUeberschrift(z) && (z.startsWith(a + ' ') || z.startsWith(a + '. ')));
+  if (start < 0) return null;
+  let ende = zeilen.length;
+  for (let i = start + 1; i < zeilen.length; i++) if (istUeberschrift(zeilen[i])) { ende = i; break; }
+  return zeilen.slice(start, ende).join('\n');
 }
 
 export function berichtText(e: Pruefergebnis): string {

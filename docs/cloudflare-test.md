@@ -11,9 +11,12 @@ sind beim Einrichten zu bestätigen.
 1. Eine **isolierte Testzone oder Testsubdomain** (nicht die Live-Domain), z. B. `a0-test.<eigene-domain>`.
 2. **Cloudflare Access** (Zero Trust) vor dieser Testadresse, Anmeldung nur für die Herausgeberin,
    plus ein **Service-Token** für automatische Prüfungen.
-3. Zwei **API-Tokens**, beide nur für diese Zone bzw. dieses Konto:
+3. Drei **API-Tokens**, alle nur für diese Zone bzw. dieses Konto:
    - Upload: „Workers Scripts: Edit“ (Konto) und Routen für die Testzone.
    - Sperre: „Zone WAF: Edit“ nur für die Testzone (wird auf dem zweiten Gerät gebraucht).
+   - Sperrstand lesen: „Zone WAF: Read“ (`CF_API_TOKEN_SPERRE_LESEN`) für Aufbau und Upload, auch in CI.
+   Eine einzige Testadresse (`DENKGUT_TEST_HOST`, in GitHub als Variable) gilt für Aufbau, Upload
+   und Sperrregeln. `sperren` bricht ab, wenn Umgebung und Verzeichnis verschiedene Hosts nennen.
 4. Keine Schlüssel im Chat oder im Repository. Lokal als Umgebungsvariablen:
    `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CF_ZONE_ID`, `CF_API_TOKEN_SPERRE`,
    `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, `DENKGUT_TEST_HOST`.
@@ -33,13 +36,14 @@ dass Gastzugriffe auf die Testadresse **und alle Nebenadressen** an der Anmeldun
 export DENKGUT_BASIS_URL=https://$DENKGUT_TEST_HOST
 npm run bauen
 npm run bestaetigen -- --ziel cloudflare
-npm run hochladen -- --ziel cloudflare
+npm run hochladen -- --ziel cloudflare --erstbereitstellung   # nur beim allerersten Upload
 ```
 
 `hochladen` erzeugt `.denkgut/wrangler.generated.jsonc` (Workers Static Assets,
 `auto-trailing-slash`, `404-page`, eigene Domain als Route) und ruft
-`npx wrangler@4.176.0 deploy` auf. Danach liest es `denkgut-stand.txt` mit dem
-Service-Token und vergleicht den Digest.
+`npx wrangler@4.176.0 deploy` für eine geprüfte Kopie des Dateisatzes auf. Danach liest
+es `denkgut-stand.txt` mit dem Service-Token, vergleicht den Digest und prüft Stichproben
+(Prüfsummen einzelner Dateien).
 
 ## Schritt 3 · Fall A bis F gegen die Testadresse
 
@@ -63,7 +67,12 @@ npm run pruefen:extern -- --basis https://$DENKGUT_TEST_HOST --fassung werk-stan
    muss für alle Adressen „gesperrt“ melden; Fassung 2 bleibt lesbar.
 
 **Fall D**: im Dashboard (Workers → Deployments) auf die Bereitstellung vor der Sperre
-zurückrollen und erneut prüfen. **Fall F**: Gesamtsperre mit `(http.host eq "<host>")`.
+zurückrollen und erneut prüfen, auch die „früheren Adressen“ aus dem Verzeichnis.
+**Fall F**: Gesamtsperre mit dem Ausdruck aus dem Notfallblatt. Er sperrt alles außer der
+Standdatei `/denkgut-stand.txt`, die nur einen Digest enthält, damit ein Upload klärbar bleibt.
+
+`pruefen:extern` ruft zuerst eine offene Kontrolladresse ab (`/ueber/`). Liefert sie nicht 200,
+bricht die Prüfung ab, weil eine 403 sonst auch von Access stammen könnte.
 
 ## Zu prüfende Annahmen
 
@@ -71,6 +80,8 @@ zurückrollen und erneut prüfen. **Fall F**: Gesamtsperre mit `(http.host eq "<
 | --- | --- |
 | WAF-Regeln greifen vor Cache und vor Workers Static Assets | sonst liefern zwischengespeicherte Kopien weiter aus |
 | `lower()` und `url_decode()` sind im gewählten Tarif in Custom Rules erlaubt | sonst umgehen Groß-/Kleinschreibung oder Kodierung die Sperre |
+| Die Zone normalisiert eingehende URLs (Typ „Cloudflare“: Rückstrich, doppelte Schrägstriche, Punktsegmente, unreservierte Zeichen) | Die Simulation bildet genau das nach. Kodierte Trennzeichen (`%2F`, `%5C`, `%2E`) sperrt die Regel zusätzlich pauschal. |
+| Fehlender Einstiegsregelsatz liefert 404 mit „entrypoint“ | `sperren` legt ihn dann per PUT an, und der Aufbau wertet ihn als „keine Regeln“. |
 | Fünf Custom Rules im freien Tarif; Ausdruckslänge reicht | eine Regel je gezielter Sperre plus Gesamtsperre |
 | `workers_dev: false` und `preview_urls: false` schließen alle Nebenadressen | sonst bleibt eine alte Version direkt erreichbar |
 | Access-Anmeldung wird nicht als Sperre gezählt | Prüfung immer mit gültigem Zugang |
