@@ -1,0 +1,21 @@
+---
+import Seite from '../../layouts/Seite.astro';
+import { ladeStand } from '../../lib/laden.ts';
+import { fassungsPraefix } from '../../lib/adressen.ts';
+import { datumDe } from '../../lib/darstellung.ts';
+const { plan, paket } = ladeStand();
+---
+<Seite titel="Publikationen" aktuell="/publikationen/">
+  <h1>Publikationen</h1>
+  <p>Vier Reihen sind vorgesehen: Kompakt, Analyse, Dossier und Sachbuch. Der Versuch enthält einen erfundenen Kompakt-Artikel.</p>
+  {paket.werke.filter((w) => plan.aktuell.has(w.id)).map((w) => (
+    <section>
+      <h2>{plan.aktuell.get(w.id)!.titel}</h2>
+      <ul>
+        {plan.artikel.filter((a) => a.werk.id === w.id).sort((a, b) => b.fassung.nummer - a.fassung.nummer).map((a) => (
+          <li><a href={fassungsPraefix(w, a.fassung)}>Fassung {a.fassung.nummer} vom {datumDe(a.fassung.datum)}</a>{a.aktuell && ' (aktuell)'}</li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</Seite>

@@ -1,0 +1,64 @@
+---
+import Seite from '../../../../layouts/Seite.astro';
+import FassungText from '../../../../components/FassungText.astro';
+import Fussnoten from '../../../../components/Fussnoten.astro';
+import Metadaten from '../../../../components/Metadaten.astro';
+import Zitierskript from '../../../../components/Zitierskript.astro';
+import { ladeStand } from '../../../../lib/laden.ts';
+import { fassungsPraefix, fassungsPdf, sammlungsPraefix } from '../../../../lib/adressen.ts';
+import { datumDe } from '../../../../lib/darstellung.ts';
+
+export function getStaticPaths() {
+  const { plan } = ladeStand();
+  return plan.artikel.map(({ werk, fassung }) => ({ params: { slug: werk.slug, fassung: `f${fassung.nummer}` }, props: { werkId: werk.id, fassungId: fassung.id } }));
+}
+const { werkId, fassungId } = Astro.props;
+const { paket, plan } = ladeStand();
+const werk = paket.werke.find((w) => w.id === werkId)!;
+const fassung = werk.fassungen.find((f) => f.id === fassungId)!;
+const praefix = fassungsPraefix(werk, fassung);
+const url = new URL(praefix, Astro.site).href;
+const veroeffentlicht = plan.artikel.filter((a) => a.werk.id === werk.id).sort((a, b) => a.fassung.nummer - b.fassung.nummer);
+const aktuell = plan.aktuell.get(werk.id)!;
+const erste = [...werk.fassungen].sort((a, b) => a.nummer - b.nummer)[0];
+const dossiers = plan.sammlungen.filter((s) => s.fassung.teile.some((t) => t.fassung === fassung.id));
+---
+<Seite titel={`${fassung.titel}, Fassung ${fassung.nummer}`} beschreibung={fassung.kurzfassung} kanonisch={url}>
+  <div class="lesen">
+    <nav class="inhaltsverzeichnis" aria-label="Inhaltsverzeichnis">
+      <p class="dachzeile">Inhalt</p>
+      <ol>
+        {fassung.abschnitte.map((a) => <li><a href={`#${a.id}`}>{a.ueberschrift}</a></li>)}
+        <li><a href="#fussnoten">Belege und Prüfstand</a></li>
+      </ol>
+    </nav>
+    <article class="lesespalte" data-pagefind-body data-fassung={fassung.id}>
+      <p class="dachzeile">Denkgut {werk.reihe === 'kompakt' ? 'Kompakt' : 'Analyse'} · Fiktiver Test · Fassung {fassung.nummer}</p>
+      <h1 data-pagefind-meta="title">{fassung.titel}</h1>
+      <p class="untertitel">{fassung.untertitel}</p>
+      <div data-pagefind-ignore="all">
+        {aktuell.id !== fassung.id && (
+          <div class="hinweisbox" role="note">
+            Dies ist Fassung {fassung.nummer}. Es gibt eine neuere Fassung: <a href={fassungsPraefix(werk, aktuell)}>Fassung {aktuell.nummer} vom {datumDe(aktuell.datum)}</a>.
+          </div>
+        )}
+        {fassung.aenderung && (
+          <div class="hinweisbox aenderung" role="note" data-aenderung>
+            <strong>Änderung gegenüber der vorherigen Fassung:</strong> {fassung.aenderung.erlaeuterung}
+          </div>
+        )}
+        <Metadaten
+          fassungNummer={fassung.nummer} datum={fassung.datum} erstveroeffentlichung={erste.datum} urheber={fassung.urheber}
+          herausgeber={paket.verlag} zitierUrl={url} finanzierung={fassung.finanzierung} methode={fassung.methode}
+          grenzen={fassung.grenzen} ki={fassung.ki_einsatz} elemente={fassung.elemente}
+          fassungen={veroeffentlicht.map((a) => ({ nummer: a.fassung.nummer, href: fassungsPraefix(werk, a.fassung), aktuell: a.aktuell }))}
+          pdf={fassung.ausgaben.includes('pdf') ? fassungsPdf(werk, fassung) : undefined} uebernahme={`${praefix}uebernahme/`}
+        />
+        {dossiers.length > 0 && <p class="hinweisbox">Enthalten in: {dossiers.map((d) => <a href={sammlungsPraefix(d.sammlung, d.fassung)}>{d.fassung.titel}, Fassung {d.fassung.nummer}</a>)}</p>}
+      </div>
+      <FassungText paket={paket} fassung={fassung} modus="web" medienBasis={`${praefix}medien/`} zitierUrl={url} />
+      <Fussnoten paket={paket} fassung={fassung} modus="web" />
+    </article>
+  </div>
+  <Zitierskript />
+</Seite>

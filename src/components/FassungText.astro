@@ -1,0 +1,47 @@
+---
+// Gibt den Text einer Artikelfassung aus. Modus „web“ für die Leseansicht,
+// „druck“ für die PDF-Vorlage. Elemente ohne Recht für die Ausgabe werden
+// durch ihren Auslassungshinweis ersetzt.
+import type { Fassung, Paket } from '../lib/vertrag.ts';
+import { fussnotenNummern, elementFuer, elementErlaubt } from '../lib/darstellung.ts';
+interface Props { paket: Paket; fassung: Fassung; modus: 'web' | 'druck'; praefix?: string; medienBasis: string; ebene?: 2 | 3; zitierUrl?: string }
+const { fassung, modus, praefix = '', medienBasis, ebene = 2, zitierUrl = '' } = Astro.props;
+const nr = fussnotenNummern(fassung);
+const zaehler = new Map<string, number>();
+const refId = (b: string) => { const k = (zaehler.get(b) ?? 0) + 1; zaehler.set(b, k); return `${praefix}fnref-${b}-${k}`; };
+const H = ebene === 2 ? 'h2' : 'h3';
+const ausgabe = modus === 'web' ? 'html' : 'pdf';
+---
+{fassung.abschnitte.map((ab) => (
+  <section aria-labelledby={`${praefix}${ab.id}`} data-abschnitt={ab.id}>
+    <H id={`${praefix}${ab.id}`}>{ab.ueberschrift}</H>
+    {ab.bloecke.map((bl) => {
+      if ('absatz' in bl) {
+        const aid = `${praefix}p-${bl.absatz.id}`;
+        return (
+          <p class="absatz" id={aid} data-absatz={bl.absatz.id}>
+            {bl.absatz.segmente.map((s) => 'text' in s
+              ? s.text
+              : <a class="fn-ref" href={`#${praefix}fn-${s.beleg}`} id={refId(s.beleg)} data-fn-ref={s.beleg} aria-label={`Fußnote ${nr.get(s.beleg)}`}>[{nr.get(s.beleg)}]</a>)}
+            {modus === 'web' && (
+              <span class="absatz__werkzeuge" data-pagefind-ignore="all">
+                <a href={`#${aid}`} aria-label="Link zu diesem Absatz">¶</a>
+                <button type="button" hidden data-zitat-kopie={aid} data-zitat-url={`${zitierUrl}#${aid}`}>Zitieren</button>
+              </span>
+            )}
+          </p>
+        );
+      }
+      const e = elementFuer(fassung, bl.element);
+      if (elementErlaubt(e, ausgabe)) {
+        return (
+          <figure class="nur-web" data-element={e.id} data-pagefind-ignore="all">
+            <img src={`${medienBasis}${e.datei.split('/').pop()}`} alt={e.alt} width="640" height="260" loading="lazy" />
+            <figcaption>{e.beschriftung} <span class="rechtehinweis">{e.rechtehinweis}</span></figcaption>
+          </figure>
+        );
+      }
+      return <aside class="auslassung" data-auslassung={e.id}><strong>Hinweis zur Auslassung:</strong> {e.auslassung.hinweis}</aside>;
+    })}
+  </section>
+))}

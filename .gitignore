@@ -1,0 +1,13 @@
+node_modules/
+.denkgut/
+ausgabe/
+.sim/
+.protokoll/
+.astro/
+.wrangler/
+.env
+.env.*
+.dev.vars
+*.log
+.ausgabe.neu-*/
+.ausgabe.alt-*/

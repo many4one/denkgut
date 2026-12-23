@@ -1,0 +1,89 @@
+---
+import Seite from '../../layouts/Seite.astro';
+---
+<Seite titel="Suche" aktuell="/suche/">
+  <h1>Suche</h1>
+  <p>Volltextsuche im Browser. Für eine exakte Wortfolge setzen Sie die Suche in Anführungszeichen, zum Beispiel <code>"einfacher Sprache"</code>. Ihre Suche wird nicht übertragen oder gespeichert.</p>
+  <form class="suchformular" role="search" action="/suche/" method="get" id="suchformular">
+    <label for="suchfeld" class="visuell-versteckt">Suchbegriff</label>
+    <input id="suchfeld" name="q" type="search" autocomplete="off" required />
+    <button class="kern-btn kern-btn--primary" type="submit"><span class="kern-label">Suchen</span></button>
+  </form>
+  <noscript><p>Die Suche benötigt JavaScript. Alle Inhalte sind auch über <a href="/publikationen/">Publikationen</a> erreichbar.</p></noscript>
+  <p id="suchstatus" role="status" aria-live="polite"></p>
+  <ol class="suchtreffer" id="suchtreffer"></ol>
+  <script is:inline>
+    (function () {
+      var form = document.getElementById('suchformular');
+      var feld = document.getElementById('suchfeld');
+      var status = document.getElementById('suchstatus');
+      var liste = document.getElementById('suchtreffer');
+      var instanzen = null, fehlend = 0;
+      function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+      function ws(s) { return s.replace(/\s+/g, ' ').trim(); }
+      function norm(s) { return ws(s).toLowerCase(); }
+      // Kleinschreibung Zeichen für Zeichen, damit Positionen mit dem Original übereinstimmen.
+      function klein(s) { var r = ''; for (var i = 0; i < s.length; i++) { var k = s[i].toLowerCase(); r += k.length === 1 ? k : s[i]; } return r; }
+      async function laden() {
+        if (instanzen) return instanzen;
+        instanzen = []; fehlend = 0;
+        var r = await fetch('/suche/indizes.json');
+        var d = await r.json();
+        for (var i = 0; i < d.indizes.length; i++) {
+          try {
+            var pf = await import(d.indizes[i] + 'pagefind.js');
+            // Die Indizes liegen in Unterordnern, ihre Seitenadressen sind aber
+            // schon ab der Wurzel erfasst. Ohne baseUrl '/' setzt Pagefind den
+            // Ordner ein zweites Mal davor.
+            await pf.options({ baseUrl: '/', excerptLength: 30 });
+            await pf.init();
+            instanzen.push(pf);
+          } catch (e) { fehlend++; }
+        }
+        return instanzen;
+      }
+      async function suchen(q) {
+        liste.innerHTML = '';
+        status.textContent = 'Suche läuft …';
+        var phrase = null;
+        var m = q.match(/^\s*["„“](.+?)["“”]\s*$/);
+        if (m) phrase = klein(ws(m[1]));
+        var begriffe = phrase || q;
+        var alle = [];
+        var inst = await laden();
+        for (var i = 0; i < inst.length; i++) {
+          var erg = await inst[i].search(begriffe);
+          if (!erg || !erg.results) continue;
+          for (var j = 0; j < erg.results.length; j++) alle.push(await erg.results[j].data());
+        }
+        var treffer = [];
+        alle.forEach(function (d) {
+          if (!phrase) { treffer.push({ url: d.url, titel: d.meta.title, auszug: d.excerpt }); return; }
+          var inhalt = ws(d.content);
+          var pos = klein(inhalt).indexOf(phrase);
+          if (pos < 0) return;
+          var ziel = d.url;
+          (d.sub_results || []).forEach(function (s) { if (norm(s.excerpt.replace(/<[^>]+>/g, '')).indexOf(phrase.split(' ')[0]) >= 0 && ziel === d.url) ziel = s.url; });
+          var a = Math.max(0, pos - 80), e = Math.min(inhalt.length, pos + phrase.length + 80);
+          var auszug = esc(inhalt.slice(a, pos)) + '<mark>' + esc(inhalt.slice(pos, pos + phrase.length)) + '</mark>' + esc(inhalt.slice(pos + phrase.length, e));
+          treffer.push({ url: ziel, titel: d.meta.title, auszug: (a > 0 ? '… ' : '') + auszug + (e < inhalt.length ? ' …' : '') });
+        });
+        treffer.forEach(function (t) {
+          var li = document.createElement('li');
+          li.innerHTML = '<h2 class="serif" style="font-size:1.25rem;margin:0"><a href="' + esc(t.url) + '">' + esc(t.titel || t.url) + '</a></h2><p>' + t.auszug + '</p>';
+          liste.appendChild(li);
+        });
+        status.textContent = treffer.length + (treffer.length === 1 ? ' Treffer' : ' Treffer') + (phrase ? ' für die exakte Wortfolge' : '') + '.' +
+          (fehlend ? ' Hinweis: ' + fehlend + ' Teil(e) des Suchindex sind derzeit nicht erreichbar.' : '');
+      }
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var q = feld.value;
+        history.replaceState(null, '', '/suche/?q=' + encodeURIComponent(q));
+        suchen(q);
+      });
+      var start = new URLSearchParams(location.search).get('q');
+      if (start) { feld.value = start; suchen(start); }
+    })();
+  </script>
+</Seite>

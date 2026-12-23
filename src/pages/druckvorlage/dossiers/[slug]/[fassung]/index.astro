@@ -1,0 +1,36 @@
+---
+import Druck from '../../../../../layouts/Druck.astro';
+import FassungText from '../../../../../components/FassungText.astro';
+import Fussnoten from '../../../../../components/Fussnoten.astro';
+import DruckMetadaten from '../../../../../components/DruckMetadaten.astro';
+import { ladeStand } from '../../../../../lib/laden.ts';
+import { sammlungsPraefix } from '../../../../../lib/adressen.ts';
+import { kapitel } from '../../../../../lib/sammlung.ts';
+import { datumDe } from '../../../../../lib/darstellung.ts';
+export function getStaticPaths() {
+  const { plan } = ladeStand();
+  return plan.sammlungen.filter((s) => s.fassung.ausgaben.includes('pdf'))
+    .map(({ sammlung, fassung }) => ({ params: { slug: sammlung.slug, fassung: `f${fassung.nummer}` }, props: { sid: sammlung.id, fid: fassung.id } }));
+}
+const { paket } = ladeStand();
+const sammlung = paket.sammlungen.find((s) => s.id === Astro.props.sid)!;
+const sf = sammlung.fassungen.find((f) => f.id === Astro.props.fid)!;
+const kap = kapitel(paket, sf);
+const url = new URL(sammlungsPraefix(sammlung, sf), Astro.site).href;
+---
+<Druck titel={`${sf.titel} – Fassung ${sf.nummer} (fiktiver Test)`}>
+  <p class="dachzeile">Denkgut Dossier · Fiktiver Test · Fassung {sf.nummer}</p>
+  <h1>{sf.titel}</h1>
+  <p class="untertitel">{sf.untertitel}</p>
+  <DruckMetadaten fassungNummer={sf.nummer} datum={sf.datum} urheber={sf.urheber} herausgeber={paket.verlag} url={url} finanzierung={sf.finanzierung} elemente={kap.flatMap((k) => k.fassung.elemente)} />
+  <h2>Einleitung</h2>
+  {sf.einleitung.map((a) => <p class="absatz" data-absatz={a.id}>{a.segmente.map((s) => ('text' in s ? s.text : ''))}</p>)}
+  {kap.map((k) => (
+    <section class="seitenumbruch" data-kapitel={k.fassung.id}>
+      <h2>Kapitel {k.nummer}: {k.fassung.titel}</h2>
+      <p class="hinweisbox">Dieses Kapitel enthält ausdrücklich Fassung {k.fassung.nummer} vom {datumDe(k.fassung.datum)}.</p>
+      <FassungText paket={paket} fassung={k.fassung} modus="druck" praefix={k.praefix} medienBasis="" ebene={3} />
+      <Fussnoten paket={paket} fassung={k.fassung} modus="druck" praefix={k.praefix} titel={`Belege zu Kapitel ${k.nummer}`} />
+    </section>
+  ))}
+</Druck>
