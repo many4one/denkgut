@@ -17,6 +17,7 @@ const faelle: { name: string; datei: string; alt: string; neu: string; erwartet:
   { name: 'Druckvorlage enthält das Bild eines Elements ohne PDF-Recht', datei: DRUCK, alt: '<Fussnoten paket={paket} fassung={fassung} modus="druck" />', neu: '<Fussnoten paket={paket} fassung={fassung} modus="druck" />{fassung.elemente.map((e) => <img src={e.datei} alt={e.alt} />)}', erwartet: /Druckvorlage .*Bild von abb-nur-web ist enthalten/ },
   { name: 'Feed nennt den Alternativtext eines Elements ohne Feedrecht', datei: 'src/pages/feed.xml.ts', alt: 'text: a.fassung.kurzfassung,', neu: "text: a.fassung.kurzfassung + ' ' + a.fassung.elemente.map((e) => e.alt).join(' '),", erwartet: /Element abb-nur-web ohne Feedrecht steht im Feed/ },
   { name: 'Dossierkapitel nennt eine falsche Fassung', datei: DOSSIERSEITE, alt: 'Dieses Kapitel enthält ausdrücklich Fassung {k.fassung.nummer} vom', neu: 'Dieses Kapitel enthält ausdrücklich Fassung {k.fassung.nummer + 1} vom', erwartet: /nennt die gebundene Fassung nicht korrekt/ },
+  { name: 'relativer Arbeitsordner gelangt in die Seite', datei: 'src/layouts/Seite.astro', alt: '</head>', neu: '<meta name="x-diagnose" content=".denkgut/wrangler.generated.jsonc" /></head>', erwartet: /Interne Angabe \(„\.denkgut“\)/ },
   { name: 'Arbeitspfad gelangt in die Seite', datei: 'src/layouts/Seite.astro', alt: '</head>', neu: '<meta name="x-diagnose" content={process.cwd()} /></head>', erwartet: /Interne Angabe/ },
 ];
 

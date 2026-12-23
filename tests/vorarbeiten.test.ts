@@ -423,3 +423,19 @@ test('Gegenprüfung: Randsimulation folgt der Tabelle auto-trailing-slash und de
     }
   } finally { sim.server.close(); }
 });
+
+test('Ausgabeprüfung: Aufbau für eine öffentliche Adresse mit „.denkgut“ im Domainnamen besteht', async () => {
+  // Gemeldet im echten Versuch: \.denkgut traf den Domainbestandteil der Testadresse (38 Treffer in 7 Dateien).
+  const w = arbeitskopie('gp-domain');
+  const api = createServer((_q, r) => {
+    r.writeHead(200, { 'content-type': 'application/json', connection: 'close' });
+    r.end(JSON.stringify({ success: true, result: { id: 'rs', rules: [] } }));
+  });
+  const apiUrl = await hoeren(api);
+  try {
+    const out = await okL(w, 'bauen', [], { DENKGUT_CF_API: apiUrl, CF_ZONE_ID: 'z-test', CF_API_TOKEN_SPERRE_LESEN: 'nur-test', DENKGUT_BASIS_URL: 'https://a0-test.denkgut.example' });
+    assert.doesNotMatch(out, /Interne Angabe/);
+    const feed = readFileSync(join(w, 'ausgabe/site/feed.xml'), 'utf8');
+    assert.match(feed, /https:\/\/a0-test\.denkgut\.example\//, 'Domain steht in der Ausgabe');
+  } finally { api.close(); }
+});

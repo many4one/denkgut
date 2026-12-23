@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { arbeitskopie, skript, ersetze, gibt, lesen, KONTROLLE_ALPHA, WEBMARKE } from './hilfen.ts';
-import { pdfText } from '../scripts/lib/ausgabepruefung.ts';
+import { pdfText, interneAngabe } from '../scripts/lib/ausgabepruefung.ts';
 import { pagefindInhalt } from '../scripts/lib/werkzeuge.ts';
 
 function vorbereiten(name: string) {
@@ -103,4 +103,27 @@ test('ohne erreichbaren Sperrstand wird nichts gebaut', () => {
   const r = skript(w, 'bauen');
   assert.equal(r.status, 1);
   assert.match(r.ausgabe, /Sperrstand nicht erreichbar/);
+});
+
+test('Interne Angaben: öffentliche Domains mit „.denkgut“ sind zulässig, Arbeitsordner und lokale Pfade nicht', () => {
+  // Zulässig: Hostnamen, in denen .denkgut, .protokoll oder .sim nur ein Domainbestandteil ist
+  for (const t of [
+    '<link rel="canonical" href="https://a0-test.denkgut.example/ueber/">',
+    '{"url":"https:\\/\\/www.denkgut.example\\/feed.xml"}',
+    '<guid>https://denkgut.example/publikationen/x/f1/</guid>',
+    'https://vorschau.denkgut-test.example/ und https://x.protokoll.example/a/',
+    'https://a.sim.example/ueber/',
+  ]) assert.equal(interneAngabe(t), null, t);
+  // Verboten: Arbeitsordner als Pfadbestandteil, lokale Pfade und interne Dateien
+  for (const t of [
+    '.denkgut/wrangler.generated.jsonc', 'content="./.denkgut/leertest"', '/projekt/.denkgut', 'Marke .denkgut-erzeugt',
+    'C:\\projekt\\.denkgut\\x', '"\\/.denkgut\\/"', 'Ordner .denkgut.', '.protokoll/uebertragungen.jsonl',
+    '/x/.protokoll', 'w/.sim/ziel/aktiv.json', '.sim\\ziel', '/Users/anna/x', '/home/anna/x', '/tmp/a', 'C:\\Users',
+    'daten/beispiel/paket.json', 'adressbuch', 'sperrstand',
+    // Kodierte Trenner und Geschwisterdateien der Arbeitsordner
+    'href="%2F.denkgut%2Fwrangler.generated.jsonc"', '?pfad=projekt%2F.protokoll%2Fuebertragungen.jsonl', '%5C.denkgut%5Cx', '%252F.denkgut',
+    '"\\u002F.denkgut\\u002Fwrangler.generated.jsonc"', '\\x2F.denkgut', '&#x2F;.denkgut', '.denkgut.bak/', '.protokoll.jsonl', '.denkgut_alt/',
+    // Domain und Arbeitsordner im selben Text: der Arbeitsordner wird trotzdem erkannt
+    'https://a0-test.denkgut.example/ <!-- .denkgut/wrangler.generated.jsonc -->',
+  ]) assert.notEqual(interneAngabe(t), null, t);
 });

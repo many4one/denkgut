@@ -216,6 +216,18 @@ Eine unabhängige Gegenprüfung (drei Prüfbereiche, adversarial verifiziert) fa
 
 Jede dieser Korrekturen hat eine Gegenprobe. Macht man sie einzeln rückgängig, schlägt genau der zugehörige Test fehl.
 
+### Fehlalarm im echten Versuch: Domain mit „.denkgut“
+
+Beim ersten `bauen` für die echte Testadresse meldete die Ausgabeprüfung „Interne Angabe“ in sieben Dateien. Ursache war
+der Ausdruck `\.denkgut`. Er traf auch den Domainbestandteil der öffentlichen Adresse. Jetzt zählen die Arbeitsordner
+`.denkgut`, `.protokoll` und `.sim` nur als eigener Pfadbestandteil, ohne ein Zeichen eines Hostnamens unmittelbar davor
+(`interneAngabe` in `scripts/lib/ausgabepruefung.ts`). Kodierte Trenner (`%2F`, `%5C`, `\u002F`, `&#x2F;`, auch doppelt
+kodiert) werden vor der Prüfung zurückgeführt. Es gibt keine Ausnahme für eine bestimmte Domain. Abgesichert durch drei Tests:
+
+- einen Aufbau für `https://a0-test.denkgut.example`, der mit dem alten Ausdruck an denselben Dateien scheitert;
+- eine Liste zulässiger und verbotener Texte;
+- einen Gegenbeweis, in dem `.denkgut/…` in die Seite gelangt.
+
 ## Restrisiken
 
 1. **Der Anbieter ist nicht erprobt.** Offen sind:
@@ -272,7 +284,7 @@ Jede dieser Korrekturen hat eine Gegenprobe. Macht man sie einzeln rückgängig,
 
 ## Nachweise
 
-- `npm test`: 80 Tests, 80 bestanden. Enthalten sind:
+- `npm test`: 83 Tests, 83 bestanden. Enthalten sind:
   - Paket, Adressen und Ausgabe mit Gegenbeweisen;
   - Abnahme A–F mit D2 und der Bereinigung als Fassung f3;
   - Oberfläche (Desktop und schmal, nur Tastatur, Kontrast);

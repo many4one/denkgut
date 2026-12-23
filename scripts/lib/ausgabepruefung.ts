@@ -341,7 +341,7 @@ export async function pruefeAusgabe(site: string, paket: Paket, plan: Plan, basi
   // Keine internen Angaben in der Webausgabe
   for (const d of textdateien) {
     const t = readFileSync(d, 'utf8');
-    if (/\/home\/|\/Users\/|\/Volumes\/|\/private\/var\/|\/tmp\/|[A-Z]:\\[A-Za-z]|\.denkgut|\.protokoll|\.sim\/|paket\.json|adressbuch|sperrstand|daten\/beispiel/.test(t)) f.push(`Interne Angabe in ${d.slice(site.length)}.`);
+    { const i = interneAngabe(t); if (i) f.push(`Interne Angabe („${i}“) in ${d.slice(site.length)}.`); }
     for (const g of geheim.filter((x) => x && x.length >= 6)) if (t.includes(g)) f.push(`Interne Angabe („${g.slice(0, 12)}…“) in ${d.slice(site.length)}.`);
   }
   for (const d of alleDateien(site).filter((x) => extname(x) === '.pdf')) {
@@ -350,6 +350,22 @@ export async function pruefeAusgabe(site: string, paket: Paket, plan: Plan, basi
   }
   if (existsSync(join(site, 'druckvorlage'))) f.push('Druckvorlagen wurden nicht aus der Website entfernt.');
   return f;
+}
+
+/**
+ * Spuren lokaler Pfade und interner Arbeitsdateien in einem Text; null, wenn keine.
+ * Kodierte Trenner (%2F, %5C, auch doppelt kodiert, \u002F, \x2F, &#x2F;) werden vorher
+ * zu / und \ zurückgeführt. Die Arbeitsordner (.denkgut, .protokoll, .sim) zählen nur als
+ * eigener Pfadbestandteil: Vor dem Punkt steht kein Zeichen eines Hostnamens (Buchstabe,
+ * Ziffer, Bindestrich). So bleibt `https://a0-test.denkgut.eu/` zulässig, während `.denkgut/…`,
+ * `/x/.denkgut`, `.denkgut-erzeugt`, `.protokoll.jsonl` oder `C:\x\.protokoll` erkannt werden.
+ */
+export function interneAngabe(text: string): string | null {
+  let t = text;
+  for (let alt = ''; alt !== t;) { alt = t; t = t.replace(/%25/gi, '%'); }
+  t = t.replace(/%2f|\\u002f|\\x2f|&#x0*2f;|&#0*47;|&sol;/gi, '/').replace(/%5c|\\u005c|\\x5c|&#x0*5c;|&#0*92;|&bsol;/gi, '\\');
+  const m = /\/home\/|\/Users\/|\/Volumes\/|\/private\/var\/|\/tmp\/|[A-Z]:\\[A-Za-z]|(?<![A-Za-z0-9-])\.(?:denkgut|protokoll)(?![A-Za-z0-9])|(?<![A-Za-z0-9-])\.sim[\/\\]|paket\.json|adressbuch|sperrstand|daten\/beispiel/.exec(t);
+  return m ? m[0] : null;
 }
 
 /** Prüft eine Druckvorlage vor dem PDF-Druck: kein Element ohne PDF-Recht, kein Bild daraus. */
